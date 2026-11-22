@@ -314,6 +314,7 @@ def ScratchValue eval(Block b, Frame frame):
                                 let other_hh = (other_dim.height * other_scale) / 2.0
                                 if aabb_overlap(self_pos.x, self_pos.y, self_hw, self_hh, other_pos.x, other_pos.y, other_hw, other_hh):
                                     hit = true
+                                    break
                 ScratchValue.Bool(hit)
         TouchingColor(color_expr):
             # Ported from real scratch-vm's own `touchingColor`
@@ -342,32 +343,74 @@ def ScratchValue eval(Block b, Frame frame):
                 let min_y = floor(canvas_py(self_pos.y + self_hh)) as isize
                 let max_y = floor(canvas_py(self_pos.y - self_hh)) as isize
                 ScratchValue.Bool(scan_scene_for_color( ecs.resource.sound_queue, min_x, max_x, min_y, max_y, target_color))
+        ColorIsTouchingColor(color1_expr, color2_expr):
+            # Ported from real scratch-vm's own `colorIsTouchingColor`:
+            # checks if any pixel of this sprite matching `color1_expr`
+            # (mask_color) is touching `color2_expr` (target_color) in the
+            # scene. Samples the sprite's own costume pixels with rotation/flip/scale
+            # against stage_composite and scene_composite.
+            let hex1 = "{eval(color1_expr, frame)}"
+            let mask_color = hex_to_pen_color(hex1)
+            let hex2 = "{eval(color2_expr, frame)}"
+            let target_color = hex_to_pen_color(hex2)
+            let self_id = frame.target_id.clone()
+            let self_looks = ecs.resource.looks_states.get(self_id.clone())
+            if !self_looks.visible:
+                ScratchValue.Bool(false)
+            else:
+                let self_pos = ecs.resource.positions.get(self_id.clone())
+                let self_origin = ecs.resource.sound_queue.instance_type_of(self_id.clone())
+                let self_dim = ecs.resource.target_costume_dims.get(self_origin, self_looks.costume_index)
+                let self_scale = self_looks.size / 100.0
+                let dest_w = self_dim.width * self_scale
+                let dest_h = self_dim.height * self_scale
+                let self_hw = dest_w / 2.0
+                let self_hh = dest_h / 2.0
+                let min_x = floor(canvas_px(self_pos.x - self_hw)) as isize
+                let max_x = floor(canvas_px(self_pos.x + self_hw)) as isize
+                let min_y = floor(canvas_py(self_pos.y + self_hh)) as isize
+                let max_y = floor(canvas_py(self_pos.y - self_hh)) as isize
+                let sprite_pixels = ecs.resource.sound_queue.get_sprite_costume_pixels(self_id.clone())
+                if sprite_pixels.length == 0:
+                    ScratchValue.Bool(scan_scene_for_color(ecs.resource.sound_queue, min_x, max_x, min_y, max_y, target_color))
+                else:
+                    let dims = ecs.resource.sound_queue.get_sprite_costume_dims(self_id.clone())
+                    var src_w = dest_w
+                    var src_h = dest_h
+                    if dims.length >= 2:
+                        src_w = dims[0]
+                        src_h = dims[1]
+                    let style = ecs.resource.sound_queue.get_rotation_style(self_id.clone())
+                    ScratchValue.Bool(scan_scene_for_color_touching_color(ecs.resource.sound_queue, sprite_pixels, src_w, src_h, dest_w, dest_h, self_pos.x, self_pos.y, self_pos.direction, style, min_x, max_x, min_y, max_y, mask_color, target_color))
         DistanceTo(what_expr):
             # Ported from real scratch-vm's own `distanceTo`: the Stage
             # itself always reports `10000` (it has no position to measure
             # from) -- checked first, before even evaluating `what_expr`.
-            # A named sprite that doesn't currently exist is a real,
-            # narrow gap here (real Scratch also reports `10000` for that
-            # case, but confirming existence would need `TargetCostumes`
-            # threaded through `eval` too, the same "not worth a new
-            # parameter on ~30 recursive call sites for one rare case"
-            # reasoning `CostumeNumberName`'s own "name" variant already
-            # established) -- falls through to `Positions.get`'s own
-            # (0, 0) default instead, same honest trade `GoTo`'s own
-            # nonexistent-sprite case already makes.
+            # A named sprite that doesn't currently exist reports `10000`
+            # matching real Scratch's behavior (`if (!distTarget) return 10000;`).
             let self_id = frame.target_id.clone()
             if self_id == "Stage":
                 ScratchValue.Num(ScratchNumber.from_f32(10000.0))
             else:
                 let what = "{eval(what_expr, frame)}"
-                let self_pos = ecs.resource.positions.get(self_id)
-                let target_x = if what == "_mouse_": ecs.resource.mouse_state.x else: ecs.resource.positions.get(what.clone()).x
-                let target_y = if what == "_mouse_": ecs.resource.mouse_state.y else: ecs.resource.positions.get(what).y
-                let dx = self_pos.x - target_x
-                let dy = self_pos.y - target_y
-                let dist_sq = (dx * dx + dy * dy) as float64
-                let dist = sqrt(dist_sq) as float32
-                ScratchValue.Num(ScratchNumber.from_f32(dist))
+                if what == "_mouse_":
+                    let self_pos = ecs.resource.positions.get(self_id)
+                    let dx = self_pos.x - ecs.resource.mouse_state.x
+                    let dy = self_pos.y - ecs.resource.mouse_state.y
+                    let dist_sq = (dx * dx + dy * dy) as float64
+                    let dist = sqrt(dist_sq) as float32
+                    ScratchValue.Num(ScratchNumber.from_f32(dist))
+                else:
+                    if !ecs.resource.positions.has(what.clone()):
+                        ScratchValue.Num(ScratchNumber.from_f32(10000.0))
+                    else:
+                        let self_pos = ecs.resource.positions.get(self_id)
+                        let target_pos = ecs.resource.positions.get(what)
+                        let dx = self_pos.x - target_pos.x
+                        let dy = self_pos.y - target_pos.y
+                        let dist_sq = (dx * dx + dy * dy) as float64
+                        let dist = sqrt(dist_sq) as float32
+                        ScratchValue.Num(ScratchNumber.from_f32(dist))
         SensingOf(object_expr, property):
             let object_name = "{eval(object_expr, frame)}"
             if object_name == "_stage_":
@@ -478,8 +521,8 @@ def ScratchValue eval(Block b, Frame frame):
 # call it's reached from (none of them can span a tick boundary), exactly
 # like the whole of the old, pre-scheduler `exec` did -- only `step_thread`
 # itself (below) needs to know about pausing.
-def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
-    match b.kind:
+def exec_simple(BlockKind kind, Frame frame, mut [ReceiverScript] spawned):
+    match kind:
         SetVar(slot, is_local, id, expr):
             let v = eval(expr, frame)
             if !is_local:
@@ -521,7 +564,7 @@ def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
             let msg_val = eval(msg_expr, frame)
             for script in ecs.resource.broadcasts.get("{msg_val}"):
                 for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), script.target_id.clone()):
-                    spawned.push(ReceiverScript(target_id = instance_id, body = script.body.clone()))
+                    spawned.push(ReceiverScript(target_id = instance_id, body = script.body.clone(), hat_id = script.hat_id.clone()))
         BroadcastAndWait(msg_expr):
             # Unlike `Broadcast`, this one actually has to wait -- so
             # every matching receiver is driven to completion right here,
@@ -545,7 +588,9 @@ def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
             let msg_val = eval(msg_expr, frame)
             for script in ecs.resource.broadcasts.get("{msg_val}"):
                 for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), script.target_id.clone()):
-                    let receiver_script = ReceiverScript(target_id = instance_id, body = script.body.clone())
+                    let receiver_script = ReceiverScript(target_id = instance_id, body = script.body.clone(), hat_id = script.hat_id.clone())
+                    if script.hat_id != "":
+                        ecs.resource.sound_queue.restart_hat_requests.push("{instance_id}:{script.hat_id}")
                     var receiver = spawn_thread(receiver_script)
                     drive_thread_to_completion(receiver, spawned)
         ListAdd(list_id, item_expr):
@@ -924,8 +969,7 @@ def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
             # (`ecs.resource.looks_states.get`/`.set` below) stays keyed by the real calling
             # instance id throughout -- costume_index IS per-instance.
             let origin_name = ecs.resource.sound_queue.instance_type_of(frame.target_id.clone())
-            let names = ecs.resource.target_costumes.get(origin_name.clone())
-            let count = names.length
+            let count = ecs.resource.target_costumes.count(origin_name.clone())
             if count > 0:
                 let name_str = "{val}"
                 # 1-based match, matching `TargetCostumes.index_of`'s own
@@ -976,8 +1020,7 @@ def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
             # "random backdrop" -- verified against scratch-vm's own
             # `Scratch3LooksBlocks._setBackdrop`.
             let val = eval(backdrop_expr, frame)
-            let names = ecs.resource.target_costumes.get("Stage")
-            let count = names.length
+            let count = ecs.resource.target_costumes.count("Stage")
             if count > 0:
                 let name_str = "{val}"
                 let matched = ecs.resource.target_costumes.index_of("Stage", name_str.clone())
@@ -1054,15 +1097,14 @@ def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
                 for hat in backdrop_hats_now:
                     if hat.backdrop_name == new_name:
                         for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), hat.script.target_id.clone()):
-                            let receiver_script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone())
+                            let receiver_script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone(), hat_id = "")
                             var receiver = spawn_thread(receiver_script)
                             drive_thread_to_completion(receiver, spawned)
         NextCostume:
             # Same origin-resolution fix as `SwitchCostumeTo` just above --
             # `TargetCostumes` is keyed by origin name only.
             let origin_name = ecs.resource.sound_queue.instance_type_of(frame.target_id.clone())
-            let names = ecs.resource.target_costumes.get(origin_name)
-            let count = names.length
+            let count = ecs.resource.target_costumes.count(origin_name)
             if count > 0:
                 let s = ecs.resource.looks_states.get(frame.target_id.clone())
                 let new_idx = wrap_costume_index(s.costume_index + 1, count)
@@ -1074,8 +1116,7 @@ def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
             # `TargetCostumes` entry is already keyed by its own literal
             # name, no origin resolution needed here the way a sprite's
             # own `NextCostume` needs for a live clone).
-            let names = ecs.resource.target_costumes.get("Stage")
-            let count = names.length
+            let count = ecs.resource.target_costumes.count("Stage")
             if count > 0:
                 let s = ecs.resource.looks_states.get("Stage")
                 let new_idx = wrap_costume_index(s.costume_index + 1, count)
@@ -1182,15 +1223,15 @@ def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
 
 # Index of the topmost `ProcCallFrame` in a thread's frame stack, or -1.
 def int topmost_proc_frame_index([ExecFrame] stack):
-    var idx = stack.length - 1
+    var idx = 0
     var found = -1
-    while idx >= 0 and found < 0:
-        match stack[idx].kind.clone():
+    for f in stack:
+        match f.kind:
             ProcCallFrame(w):
                 found = idx
             _:
                 pass
-        idx -= 1
+        idx += 1
     found
 
 # `MathUtil.tan`: the angle is first reduced mod 360; +/-90 and +/-270 are
@@ -1575,68 +1616,60 @@ def bool step_thread(mut Thread thread):
         let body_len = probe.body.length
         thread.stack.push(probe)
         if frame_index >= body_len:
-            let frame = thread.stack[top]
+            var mut frame = thread.stack.remove(top)
+            var keep_frame = false
+            var yield_now = false
             # Fell off the end of this frame's own body -- what happens
             # next depends entirely on what *kind* of frame this is (see
             # `FrameKind`'s own doc comment).
-            match frame.kind:
+            match frame.kind.clone():
                 TopLevel:
-                    thread.stack.remove(top)
+                    pass
                 ProcCallFrame(_):
                     proc_call_depth -= 1
-                    thread.stack.remove(top)
                 RepeatN(remaining):
-                    if remaining <= 0:
-                        thread.stack.remove(top)
-                    else:
-                        thread.stack[top] = ExecFrame(body = frame.body, index = 0, kind = FrameKind.RepeatN(remaining - 1), scope = frame.scope)
+                    if remaining > 0:
+                        frame.index = 0
+                        frame.kind = FrameKind.RepeatN(remaining - 1)
+                        keep_frame = true
                         if thread_in_warp(thread.stack) and warp_guard < warp_guard_cap:
                             warp_guard += 1
                         else:
-                            
-                            return false
+                            yield_now = true
                 RepeatUntilCond(cond):
-                    if eval(cond, frame.scope).truthy():
-                        thread.stack.remove(top)
-                    else:
-                        thread.stack[top] = ExecFrame(body = frame.body, index = 0, kind = FrameKind.RepeatUntilCond(cond), scope = frame.scope)
+                    if !eval(cond, frame.scope).truthy():
+                        frame.index = 0
+                        keep_frame = true
                         if thread_in_warp(thread.stack) and warp_guard < warp_guard_cap:
                             warp_guard += 1
                         else:
-                            
-                            return false
+                            yield_now = true
                 Forever:
-                    thread.stack[top] = ExecFrame(body = frame.body, index = 0, kind = FrameKind.Forever, scope = frame.scope)
+                    frame.index = 0
+                    keep_frame = true
                     if thread_in_warp(thread.stack) and warp_guard < warp_guard_cap:
                         warp_guard += 1
                     else:
-                        
-                        return false
+                        yield_now = true
                 WaitingUntil(target):
-                    if ecs.resource.scratch_timer.elapsed >= target:
-                        thread.stack.remove(top)
-                    else:
-                        
-                        return false
+                    if ecs.resource.scratch_timer.elapsed < target:
+                        keep_frame = true
+                        yield_now = true
                 WaitingUntilCond(cond):
-                    if eval(cond, frame.scope).truthy():
-                        thread.stack.remove(top)
-                    else:
-                        
-                        return false
+                    if !eval(cond, frame.scope).truthy():
+                        keep_frame = true
+                        yield_now = true
                 WaitingUntilThenClearBubble(target):
                     if ecs.resource.scratch_timer.elapsed >= target:
                         ecs.resource.speech_bubbles.set(frame.scope.target_id.clone(), SpeechBubble(text = "", is_thought = false))
-                        thread.stack.remove(top)
                     else:
-                        
-                        return false
+                        keep_frame = true
+                        yield_now = true
                 Gliding(start_time, duration, start_x, start_y, end_x, end_y):
                     let elapsed = ecs.resource.scratch_timer.elapsed - start_time
                     let cur_dir = ecs.resource.positions.get(frame.scope.target_id.clone()).direction
                     if elapsed >= duration:
                         move_position(frame.scope.target_id.clone(), Position(x = end_x, y = end_y, direction = cur_dir))
-                        thread.stack.remove(top)
                     else:
                         # Linear interpolation, ported straight from real
                         # scratch-vm's own `glide` -- `frac` in `[0, 1)`
@@ -1646,8 +1679,8 @@ def bool step_thread(mut Thread thread):
                         # be a hair off from floating-point rounding).
                         let frac = elapsed / duration
                         move_position(frame.scope.target_id.clone(), Position(x = start_x + frac * (end_x - start_x), y = start_y + frac * (end_y - start_y), direction = cur_dir))
-                        
-                        return false
+                        keep_frame = true
+                        yield_now = true
                 WaitingForAnswer(ask_id):
                     # Resolved entirely by a real Bevy system
                     # (`handle_ask_text_input`, `scratch.br`) advancing
@@ -1658,20 +1691,22 @@ def bool step_thread(mut Thread thread):
                     # own doc comment for why this can't resume based on
                     # anything already available here the way `WaitingUntil`
                     # (Cond)` can).
-                    if ask_id <= ecs.resource.vars.last_answered_id:
-                        thread.stack.remove(top)
-                    else:
-                        
-                        return false
+                    if ask_id > ecs.resource.vars.last_answered_id:
+                        keep_frame = true
+                        yield_now = true
+            if keep_frame:
+                thread.stack.push(frame)
+            if yield_now:
+                return false
         else:
             # Move the frame out of the stack, bump its index, move it back: no copy
             # of the body (only the one statement being run is cloned).
             var mut cur = thread.stack.remove(top)
-            let stmt = cur.body[frame_index]
+            let stmt_kind = cur.body[frame_index].kind
             let scope = cur.scope.clone()
             cur.index = frame_index + 1
             thread.stack.push(cur)
-            match stmt.kind:
+            match stmt_kind:
                 If(cond, body):
                     if eval(cond, scope.clone()).truthy():
                         thread.stack.push(ExecFrame(body = body, index = 0, kind = FrameKind.TopLevel, scope = scope))
@@ -1943,8 +1978,8 @@ def bool step_thread(mut Thread thread):
                     if proc_call_depth < proc_call_depth_cap:
                         proc_call_depth += 1
                         thread.stack.push(ExecFrame(body = proc.body, index = 0, kind = FrameKind.ProcCallFrame(proc.warp), scope = new_scope))
-                _:
-                    exec_simple(stmt, scope, thread.spawned)
+                other_kind:
+                    exec_simple(other_kind, scope, thread.spawned)
     # Unreachable in practice (every path through the loop above returns
     # early) -- needed anyway because `while true:` isn't recognized as a
     # diverging/never-completing construct the way a bare `loop:` would

@@ -522,10 +522,7 @@ pub struct Sb3Target:
         nil
 
     pub req [Sb3Block] all_blocks():
-        mut out = []
-        for id, b in blocks:
-            out.push(b)
-        out
+        blocks.values()
 
     pub req float32 x_or(float32 default):
         if let v = x:

@@ -81,3 +81,16 @@ fn distance_to_from_the_stage_itself_always_reports_10000() {
     let (_, text2d) = query.iter(world).next().expect("stage_dist's own watcher entity should exist");
     assert_eq!(text2d.0, "stage_dist: 10000");
 }
+
+/// A nonexistent sprite target in `sensing_distanceto` always reports `10000`
+/// matching real Scratch 3.0 (`if (!distTarget) return 10000;`).
+#[test]
+fn distance_to_nonexistent_sprite_reports_10000() {
+    let mut app = build_app("assets/distance_to_nonexistent.json");
+    app.update();
+
+    let world = app.world_mut();
+    let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
+    let (_, text2d) = query.iter(world).next().expect("dist_missing's own watcher entity should exist");
+    assert_eq!(text2d.0, "dist_missing: 10000");
+}

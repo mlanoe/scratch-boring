@@ -273,21 +273,8 @@ def string? extract_costume_bytes_to_temp_file(string sb3Path, Sb3Costume costum
     guard let checked_extension = costume_extension_for_format("{costume.data_format}") else return nil
     let rawOpt = read_zip_entry_bytes(sb3Path.clone(), costume.md5ext)
     guard let rawBytes = rawOpt else return nil
-    var outBytes = []
-    var extension = ""
-    if "{costume.data_format}" == "svg":
-        let pngOpt = rasterize_svg_to_png(rawBytes)
-        guard let png = pngOpt else return nil
-        outBytes = png
-        extension = "png"
-    else:
-        # Bitmap formats ("png"/"jpg"/"jpeg"/"gif" -- Scratch's own set)
-        # pass straight through; `AssetServer::load` picks its decoder from
-        # the file extension written below, so `checked_extension` (already
-        # whitelisted above, same value `costume.data_format` would give)
-        # doubles as that extension.
-        outBytes = rawBytes
-        extension = checked_extension
+    let is_svg = "{costume.data_format}" == "svg"
+    let extension = if is_svg: "png" else: checked_extension
     guard let assetsDir = Path.new(sb3Path.asRef()).parent() else return nil
     let cacheDir = Path.join(assetsDir, ".costume_cache")
     let createOpt = try? std.fs.create_dir_all(cacheDir.clone())
@@ -297,8 +284,19 @@ def string? extract_costume_bytes_to_temp_file(string sb3Path, Sb3Costume costum
     # sanitize a human-readable name.
     let fileName = "{costume.asset_id}.{extension}"
     let fullPath = Path.join(cacheDir, fileName.asRef())
-    let writeOpt = try? std.fs.write(fullPath, outBytes)
-    guard let wrote = writeOpt else return nil
+    if is_svg:
+        let pngOpt = rasterize_svg_to_png(rawBytes)
+        guard let png = pngOpt else return nil
+        let writeOpt = try? std.fs.write(fullPath, png)
+        guard let wrote = writeOpt else return nil
+    else:
+        # Bitmap formats ("png"/"jpg"/"jpeg"/"gif" -- Scratch's own set)
+        # pass straight through; `AssetServer::load` picks its decoder from
+        # the file extension written below, so `checked_extension` (already
+        # whitelisted above, same value `costume.data_format` would give)
+        # doubles as that extension.
+        let writeOpt = try? std.fs.write(fullPath, rawBytes)
+        guard let wrote = writeOpt else return nil
     ".costume_cache/{fileName}"
 
 pub def string? extract_current_costume_to_temp_file(string sb3Path, string targetName):
@@ -366,8 +364,8 @@ def (uint32, uint32)? png_dimensions([uint8] bytes):
 # extraction itself), or a genuinely non-PNG bitmap format (see
 # `png_dimensions`' own doc comment) -- `TargetCostumeDims.get`'s own
 # fallback in `runtime.br` is what a caller actually sees for either case.
-def CostumeDim? costume_pixel_dims(string sb3Path, Sb3Project project, string targetName, int idx):
-    guard let cachePath = extract_costume_at_index_for_project(sb3Path.clone(), project, targetName.clone(), idx) else return nil
+def CostumeDim? costume_pixel_dims(string sb3Path, Sb3Costume costume):
+    guard let cachePath = extract_costume_bytes_to_temp_file(sb3Path.clone(), costume) else return nil
     guard let assetsDir = Path.new(sb3Path.asRef()).parent() else return nil
     let fullPath = Path.join(assetsDir, cachePath.asRef())
     let bytesOpt = try? std.fs.read(fullPath)
@@ -410,8 +408,9 @@ pub def TargetCostumeDims build_target_costume_dims(string sb3Path, Sb3Project p
             # pixel size), not inside `costume_pixel_dims` itself, since
             # that function's own job stays "what does the PNG file
             # itself say", independent of any sb3-level metadata.
-            let resolution = (target.costumes[i].bitmap_resolution else 1.0) as float32
-            if let raw = costume_pixel_dims(sb3Path.clone(), project, target_id.clone(), i):
+            let costume = target.costumes[i]
+            let resolution = (costume.bitmap_resolution else 1.0) as float32
+            if let raw = costume_pixel_dims(sb3Path.clone(), costume):
                 dims.push(CostumeDim(width = raw.width / resolution, height = raw.height / resolution))
             else:
                 dims.push(CostumeDim(width = 40.0, height = 40.0))

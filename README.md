@@ -105,10 +105,10 @@ moderate ~2:1 stereo bias rather than a hard left/right cut — `bevy_audio` has
 direct pan value). Both WAV and MP3 source audio decode correctly (`bevy`'s
 default `audio` feature only ships a Vorbis decoder; `symphonia-wav`/`mp3` are
 explicitly enabled in `Cargo.toml` after a real crash — first sound played in any
-project, of either format, otherwise panicked). A sound already playing is not
-live-retargeted if its target's volume/pitch/pan changes after the fact — a
-documented gap. No effects beyond pitch/pan are modeled, matching real Scratch
-(which has no others).
+project, of either format, otherwise panicked). A sound already playing is
+dynamically retargeted each tick if its target's volume/pitch/pan changes
+(`sync_playing_sounds`/`sync_spatial_playing_sounds`). No effects beyond pitch/pan
+are modeled, matching real Scratch (which has no others).
 
 ### Sensing & input
 
@@ -127,10 +127,10 @@ system yet for it to account for.
 approximation as Motion's collision test); `touching color?` (a full per-tick
 software-composited 480×360 buffer of the entire visible stage — backdrop, pen
 marks, every visible sprite in real z-order — scanned with real scratch-render's
-own pixel tolerance; no GPU readback involved); `color is touching color?` is
-still a documented gap (needs sampling the querying sprite's own costume color per
-pixel, not just the composite). `distance to` (sprite, mouse, or the Stage's fixed
-`10000`); `ask and wait`/`answer` (a real FIFO queue — more than one script can be
+own pixel tolerance; no GPU readback involved); `color is touching color?` (tests
+whether any pixel of the sprite matching the mask color touches the target color in
+the software-composited stage/scene, with rotation/flip/scale-aware costume sampling).
+`distance to` (sprite, mouse, or the Stage/nonexistent target's fixed `10000`); `ask and wait`/`answer` (a real FIFO queue — more than one script can be
 mid-ask at once — an on-screen text box, and real character-by-character keyboard
 capture); `[property] of [object]` (built-in properties plus a fallback to any
 global or sprite-local variable by name); `current [date/time]` (real OS wall
@@ -159,8 +159,9 @@ per-call frames, supported since the project's earliest headless phase.
 `when key pressed`, `when this sprite clicked`, `when stage clicked`,
 `when backdrop switches to` (one tick of lag versus real Scratch's synchronous
 fire — an edge-detection trade-off, not a bug), `when I receive` (`broadcast`/
-`broadcast and wait`, see scheduler above — no broadcast-deduplication-per-caller,
-a documented gap), `when [timer/loudness] > value`
+`broadcast and wait`, see scheduler above — broadcast deduplication and thread restarting
+per Scratch 3.0 semantics: multiple broadcasts coalesce and any active thread on that
+hat is restarted from the beginning), `when [timer/loudness] > value`
 (edge-detected each tick, same one-tick-lag trade-off), and
 `when touching [object]` (edge-triggered per live instance, reusing the AABB
 touching machinery). Every hat fans out to live clones of its owning sprite.
@@ -340,9 +341,6 @@ scope for now.)
 Everything below is either genuinely blocked on infrastructure this project
 doesn't have, or a deliberate scope decision — not a sequence of planned work.
 
-- **`sensing_coloristouchingcolor`** — needs sampling the querying sprite's own
-  costume color at each candidate pixel, not just the composited scene buffer
-  `sensing_touchingcolor` already builds.
 - **Real microphone-based loudness** — `loudness`/`is loud?` correctly report
   real Scratch's own defined "no audio engine" values (`-1`/`false`); actual
   microphone capture would need a new OS-level audio-input dependency (e.g.
@@ -356,11 +354,6 @@ doesn't have, or a deliberate scope decision — not a sequence of planned work.
   tests, and click hit-testing, not real Scratch's per-pixel alpha test.
   Costume/stamp rotation is always about the costume's geometric center, never
   a saved `rotationCenterX/Y` offset.
-- **Sound parameters aren't live** — changing volume/pitch/pan after a sound
-  has started playing doesn't retarget the already-playing instance.
-  Broadcast has no per-caller deduplication: a second non-waiting `broadcast`
-  from the same block doesn't wait on an earlier one, it piles up
-  independently.
 - **A few edge-triggered hats lag by one tick** versus real Scratch's
   synchronous fire: `when [timer/loudness] > value`, `when backdrop switches
   to`, and `reset timer`'s own effect — all detected by comparing state

@@ -53,7 +53,23 @@ def run_script(ReceiverScript script):
     var safety = 0
     while to_process.length > 0 and safety < 10000:
         mut next_round = []
-        for pending_script in to_process:
+        mut filtered_process = []
+        mut last_index_by_hat = {=}
+        var idx = 0
+        for s in to_process:
+            if s.hat_id != "":
+                last_index_by_hat["{s.target_id}:{s.hat_id}"] = idx
+            idx += 1
+        var cur_idx = 0
+        for s in to_process:
+            if s.hat_id != "":
+                let last = last_index_by_hat["{s.target_id}:{s.hat_id}"] else cur_idx
+                if cur_idx == last:
+                    filtered_process.push(s)
+            else:
+                filtered_process.push(s)
+            cur_idx += 1
+        for pending_script in filtered_process:
             var receiver = spawn_thread(pending_script)
             drive_thread_to_completion(receiver, next_round)
         to_process = next_round
@@ -111,7 +127,10 @@ def HeadlessResult run_and_build_headless_result(Sb3Project project, string path
     var target_costumes = build_target_costumes(project.clone())
     var layer_orders = build_layer_orders(project.clone())
     let costume_dims = build_target_costume_dims(path.clone(), project.clone())
-    var sound_queue = SoundQueue(play_queue = [], stop_all_requested = false, volumes = build_sound_volume_table(project.clone()), pitches = {=}, pans = {=}, effects = {=}, rotation_styles = build_target_rotation_styles(project.clone()), sound_durations = build_target_sound_durations(project.clone()), instance_types = build_instance_types_table(project.clone()), next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], touching_color_used = build_uses_touching_color(project.clone()), drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = build_backdrop_switch_hats(project.clone()), draggable = build_target_draggable(project.clone()), pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = blank_scene_composite_data())
+    let uses_touching_color = build_uses_touching_color(project.clone())
+    let scene_composite = if uses_touching_color: blank_scene_composite_data() else: []
+    let stage_composite = scene_composite.clone()
+    var sound_queue = SoundQueue(play_queue = [], stop_all_requested = false, volumes = build_sound_volume_table(project.clone()), pitches = {=}, pans = {=}, effects = {=}, rotation_styles = build_target_rotation_styles(project.clone()), sound_durations = build_target_sound_durations(project.clone()), instance_types = build_instance_types_table(project.clone()), next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], restart_hat_requests = [], touching_color_used = uses_touching_color, drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = build_backdrop_switch_hats(project.clone()), draggable = build_target_draggable(project.clone()), pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = scene_composite, stage_composite = stage_composite, sprite_costumes = {=}, sprite_costume_dims = {=})
     var speech_bubbles = SpeechBubbles(table = {=})
     var ecs = EcsContext(vars = vars, proc_table = procs, lists = lists, broadcasts = broadcasts, positions = positions, keyboard_state = keyboard, mouse_state = mouse, scratch_timer = timer, rng = rng, looks_states = looks, layer_orders = layer_orders, target_costumes = target_costumes, target_costume_dims = costume_dims, sound_queue = sound_queue, speech_bubbles = speech_bubbles)
     for script in scripts:
@@ -235,7 +254,7 @@ pub def string scratch_number_test_cross_tier_equality():
 def string run_project_and_report(Sb3Project project, string path, string var_name):
     let result = run_and_build_headless_result(project.clone(), path)
     let var_id = find_stage_var_id(project, var_name)
-    let value = result.vars.get(var_id, "")
+    let value = result.vars.get_global(var_id)
     "{value}"
 
 # Runs a project's green-flag script to completion (same pipeline as
@@ -303,15 +322,10 @@ def string find_stage_list_id(Sb3Project project, string name):
 
 def string list_contents_string(Lists lists, string list_id):
     let items = lists.get(list_id, "")
-    var result = ""
-    var first = true
+    mut parts = []
     for item in items:
-        if first:
-            result = "{item}"
-            first = false
-        else:
-            result = "{result},{item}"
-    result
+        parts.push("{item}")
+    parts.join(",")
 
 # Test-only entry point for `sensing_touchingcolor`'s own real geometry/
 # color-matching logic (`scan_scene_for_color`, `runtime.br`) -- the
@@ -326,11 +340,29 @@ def string list_contents_string(Lists lists, string list_id):
 # `SoundQueue` field is irrelevant to this scan, so they're all given
 # harmless empty defaults.
 pub def bool run_report_touching_color_test([uint8] scene_pixels, float32 self_x, float32 self_y, float32 self_hw, float32 self_hh, string target_hex):
-    let sound_queue = SoundQueue(play_queue = [], stop_all_requested = false, volumes = {=}, pitches = {=}, pans = {=}, effects = {=}, rotation_styles = {=}, sound_durations = {=}, instance_types = {=}, next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], touching_color_used = true, drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = [], draggable = {=}, pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = scene_pixels)
+    let sound_queue = SoundQueue(play_queue = [], stop_all_requested = false, volumes = {=}, pitches = {=}, pans = {=}, effects = {=}, rotation_styles = {=}, sound_durations = {=}, instance_types = {=}, next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], restart_hat_requests = [], touching_color_used = true, drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = [], draggable = {=}, pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = scene_pixels, stage_composite = scene_pixels.clone(), sprite_costumes = {=}, sprite_costume_dims = {=})
     let target = hex_to_pen_color(target_hex)
     let min_x = floor(canvas_px(self_x - self_hw)) as isize
     let max_x = floor(canvas_px(self_x + self_hw)) as isize
     let min_y = floor(canvas_py(self_y + self_hh)) as isize
     let max_y = floor(canvas_py(self_y - self_hh)) as isize
     scan_scene_for_color(sound_queue, min_x, max_x, min_y, max_y, target)
+
+# Headless entry point for testing `sensing_coloristouchingcolor` directly,
+# passing scene buffers, stage buffer, and sprite costume pixels.
+pub def bool run_report_color_touching_color_test([uint8] scene_pixels, [uint8] stage_pixels, [uint8] sprite_pixels, float32 src_w, float32 src_h, float32 dest_w, float32 dest_h, float32 sprite_x, float32 sprite_y, float32 direction, string rotation_style, string mask_hex, string target_hex):
+    mut sprite_costumes = {=}
+    sprite_costumes["Sprite1"] = sprite_pixels.clone()
+    mut sprite_dims = {=}
+    sprite_dims["Sprite1"] = [src_w, src_h]
+    let sound_queue = SoundQueue(play_queue = [], stop_all_requested = false, volumes = {=}, pitches = {=}, pans = {=}, effects = {=}, rotation_styles = {=}, sound_durations = {=}, instance_types = {=}, next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], restart_hat_requests = [], touching_color_used = true, drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = [], draggable = {=}, pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = scene_pixels, stage_composite = stage_pixels, sprite_costumes = sprite_costumes, sprite_costume_dims = sprite_dims)
+    let mask_color = hex_to_pen_color(mask_hex)
+    let target_color = hex_to_pen_color(target_hex)
+    let self_hw = dest_w / 2.0
+    let self_hh = dest_h / 2.0
+    let min_x = floor(canvas_px(sprite_x - self_hw)) as isize
+    let max_x = floor(canvas_px(sprite_x + self_hw)) as isize
+    let min_y = floor(canvas_py(sprite_y + self_hh)) as isize
+    let max_y = floor(canvas_py(sprite_y - self_hh)) as isize
+    scan_scene_for_color_touching_color(sound_queue, sprite_pixels, src_w, src_h, dest_w, dest_h, sprite_x, sprite_y, direction, rotation_style, min_x, max_x, min_y, max_y, mask_color, target_color)
 

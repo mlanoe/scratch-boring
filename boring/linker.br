@@ -50,13 +50,13 @@ def Broadcasts build_broadcasts(Sb3Project project):
     let vslots = build_var_slots(project.clone())
     mut table = {=}
     for target in project.targets:
-        for blk in target.all_blocks():
+        for id, blk in target.blocks:
             if block_opcode_is(blk.clone(), "event_whenbroadcastreceived"):
                 if let msg_name = block_field_value(blk.clone(), "BROADCAST_OPTION"):
                     if let start = blk.next_id():
                         let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                         mut scripts = table[msg_name.clone()] else []
-                        scripts.push(ReceiverScript(target_id = "{target.name_string()}", body = body))
+                        scripts.push(ReceiverScript(target_id = "{target.name_string()}", body = body, hat_id = "{id}"))
                         table[msg_name] = scripts
     Broadcasts(table = table)
 
@@ -80,7 +80,7 @@ def StartAsCloneHats build_start_as_clone_hats(Sb3Project project):
                     let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                     let target_name = "{target.name_string()}"
                     mut scripts = table[target_name.clone()] else []
-                    scripts.push(ReceiverScript(target_id = target_name.clone(), body = body))
+                    scripts.push(ReceiverScript(target_id = target_name.clone(), body = body, hat_id = ""))
                     table[target_name] = scripts
     StartAsCloneHats(table = table)
 
@@ -98,7 +98,7 @@ def [KeyPressHat] build_key_press_hats(Sb3Project project):
                 if let key_option = block_field_value(blk.clone(), "KEY_OPTION"):
                     if let start = blk.next_id():
                         let body = resolve_stack(target.clone(), "{start}", vslots.clone())
-                        hats.push(KeyPressHat(key_option = "{key_option}", script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
+                        hats.push(KeyPressHat(key_option = "{key_option}", script = ReceiverScript(target_id = "{target.name_string()}", body = body, hat_id = "")))
     hats
 
 # Scans every target for `event_whenthisspriteclicked` hats -- no field
@@ -123,7 +123,7 @@ def [ClickHat] build_click_hats(Sb3Project project):
             if block_opcode_is(blk.clone(), "event_whenthisspriteclicked") or block_opcode_is(blk.clone(), "event_whenstageclicked"):
                 if let start = blk.next_id():
                     let body = resolve_stack(target.clone(), "{start}", vslots.clone())
-                    hats.push(ClickHat(script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
+                    hats.push(ClickHat(script = ReceiverScript(target_id = "{target.name_string()}", body = body, hat_id = "")))
     hats
 
 # Every `event_whentouchingobject` hat -- `touching_block` is the WHOLE
@@ -142,7 +142,7 @@ def [TouchingObjectHat] build_touching_object_hats(Sb3Project project):
                 if let start = blk.next_id():
                     let touching_block = Block(kind = BlockKind.Touching(resolve_input(target.clone(), blk.clone(), "TOUCHINGOBJECTMENU", 0, vslots.clone())))
                     let body = resolve_stack(target.clone(), "{start}", vslots.clone())
-                    hats.push(TouchingObjectHat(touching_block = touching_block, was_true_by_instance = {=}, script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
+                    hats.push(TouchingObjectHat(touching_block = touching_block, was_true_by_instance = {=}, script = ReceiverScript(target_id = "{target.name_string()}", body = body, hat_id = "")))
     hats
 
 # Every `event_whengreaterthan` hat, tagged with its owning target, its
@@ -165,7 +165,7 @@ def [GreaterThanHat] build_greater_than_hats(Sb3Project project):
                     if let start = blk.next_id():
                         let value_expr = resolve_input(target.clone(), blk.clone(), "VALUE", 0, vslots.clone())
                         let body = resolve_stack(target.clone(), "{start}", vslots.clone())
-                        hats.push(GreaterThanHat(menu = "{menu}", value_expr = value_expr, was_true = false, script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
+                        hats.push(GreaterThanHat(menu = "{menu}", value_expr = value_expr, was_true = false, script = ReceiverScript(target_id = "{target.name_string()}", body = body, hat_id = "")))
     hats
 
 # Every `event_whenbackdropswitchesto` hat -- BACKDROP is a plain field
@@ -180,7 +180,7 @@ def [BackdropSwitchHat] build_backdrop_switch_hats(Sb3Project project):
                 if let backdrop = block_field_value(blk.clone(), "BACKDROP"):
                     if let start = blk.next_id():
                         let body = resolve_stack(target.clone(), "{start}", vslots.clone())
-                        hats.push(BackdropSwitchHat(backdrop_name = "{backdrop}", script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
+                        hats.push(BackdropSwitchHat(backdrop_name = "{backdrop}", script = ReceiverScript(target_id = "{target.name_string()}", body = body, hat_id = "")))
     hats
 
 # The Stage's own real *initial* backdrop name -- `BackdropSwitchHats.
@@ -427,25 +427,21 @@ def string list_watcher_display_string(Lists lists, string list_id):
     # instance_id` parameter through this function's own signature.
     let items = lists.get(list_id.clone(), lists.owner_of(list_id))
     var all_single_char = true
+    mut parts = []
     for item in items:
         match item:
             Str(s):
                 if s.length != 1:
                     all_single_char = false
+                parts.push(s)
             Num(n):
                 all_single_char = false
+                parts.push("{n}")
             Bool(b):
                 all_single_char = false
+                parts.push("{b}")
     let sep = if all_single_char: "" else: "\n"
-    var result = ""
-    var first = true
-    for item in items:
-        if first:
-            result = "{item}"
-            first = false
-        else:
-            result = "{result}{sep}{item}"
-    result
+    parts.join(sep)
 
 # ─── Linker: Sb3Project (raw, from sb3_loader.br) -> Block AST + Vars ───────
 #
@@ -672,12 +668,11 @@ def {string=string} build_target_rotation_styles(Sb3Project project):
 # need to rebuild its 480x360 software-composited scene each tick (otherwise
 # that is ~1M pixel operations per frame for nothing).
 def bool build_uses_touching_color(Sb3Project project):
-    var used = false
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "sensing_touchingcolor") or block_opcode_is(blk.clone(), "sensing_coloristouchingcolor"):
-                used = true
-    used
+                return true
+    false
 
 def {string=bool} build_target_draggable(Sb3Project project):
     mut table = {=}
@@ -988,6 +983,8 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth, VarSlots 
         Block(kind = BlockKind.Touching(resolve_input(target, blk, "TOUCHINGOBJECTMENU", depth, vslots)))
     elif block_opcode_is(blk, "sensing_touchingcolor"):
         Block(kind = BlockKind.TouchingColor(resolve_input(target, blk, "COLOR", depth, vslots)))
+    elif block_opcode_is(blk, "sensing_coloristouchingcolor"):
+        Block(kind = BlockKind.ColorIsTouchingColor(resolve_input(target, blk, "COLOR", depth, vslots), resolve_input(target, blk, "COLOR2", depth, vslots)))
     elif block_opcode_is(blk, "sensing_touchingobjectmenu"):
         # Real projects fetched to validate this project end to end do
         # reference this shadow as a genuine block (not always inlined --
@@ -1590,7 +1587,7 @@ def [ReceiverScript] build_greenflag_scripts(Sb3Project project):
             if block_opcode_is(blk.clone(), "event_whenflagclicked"):
                 if let start = blk.next_id():
                     let body = resolve_stack(target.clone(), "{start}", vslots.clone())
-                    scripts.push(ReceiverScript(target_id = "{target.name_string()}", body = body))
+                    scripts.push(ReceiverScript(target_id = "{target.name_string()}", body = body, hat_id = ""))
     scripts
 
 # Finds a Stage variable's id by name -- used by callers (tests, a future

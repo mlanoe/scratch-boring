@@ -285,6 +285,10 @@ enum BlockKind:
     # rather than a real GPU readback, and `eval`'s own new `SceneComposite`
     # parameter for how this reaches it.
     TouchingColor(Block)
+    # sensing_coloristouchingcolor -- COLOR (sprite mask color) and COLOR2
+    # (scene target color). Tests if any rendered pixel of the sprite matching
+    # COLOR touches a pixel in the scene matching COLOR2.
+    ColorIsTouchingColor(Block, Block)
     # `sensing_distanceto` (real Scratch's own opcode -- not `sensing_
     # distancetoobject`, confirmed against real scratch-vm/scratch-blocks
     # source, not assumed from the block's own display name) -- a near-
@@ -630,6 +634,7 @@ struct Thread:
     string target_id
     var mut [ExecFrame] stack
     var mut [ReceiverScript] spawned
+    string hat_id
 
 # Builds a fresh single-frame `Thread` ready to run `script.body` from the
 # top -- the one shared entry point every hat (green flag, keypress,
@@ -638,7 +643,7 @@ struct Thread:
 # correct.
 def Thread spawn_thread(ReceiverScript script):
     let top_frame = Frame(params = {=}, target_id = script.target_id.clone())
-    Thread(target_id = script.target_id, stack = [ExecFrame(body = script.body, index = 0, kind = FrameKind.TopLevel, scope = top_frame)], spawned = [])
+    Thread(target_id = script.target_id, stack = [ExecFrame(body = script.body, index = 0, kind = FrameKind.TopLevel, scope = top_frame)], spawned = [], hat_id = script.hat_id)
 
 # One custom block ("My Block") definition: its parameters' names, in the
 # same order the definition's own `procedures_prototype` declared them (see
@@ -757,6 +762,10 @@ pub data Vars:
         local_table[calling_instance_id] = by_var
 
     # String-id based access (kept for backward compatibility, watchers, sensing_of, tests):
+    req ScratchValue get_global(string id):
+        let slot = var_slot[id] else -1
+        self.get_global(slot)
+
     req ScratchValue get(string id, string calling_instance_id):
         let is_loc = var_is_local[id] else false
         let slot = var_slot[id] else -1
@@ -792,8 +801,7 @@ pub data Vars:
     # branch's own case -- the Stage has no locals of its own).
     req string id_for_name(string var_name, string scope):
         if scope != "":
-            let {string=string} by_name = local_var_name_lookup[scope] else {=}
-            let found = by_name[var_name] else ""
+            let found = local_var_name_lookup.get(scope)?.get(var_name) else ""
             if found != "":
                 return found
         var_name_lookup[var_name] else ""
@@ -952,8 +960,7 @@ pub data Lists:
         if owner == "":
             table[id] else []
         else:
-            let {string=[ScratchValue]} by_list = local_table[calling_instance_id] else {=}
-            by_list[id] else []
+            local_table.get(calling_instance_id)?.get(id) else []
 
     req bool watcher_shown(string id):
         watcher_visible[id] else false
@@ -1097,15 +1104,17 @@ pub data Lists:
         if owner == "":
             mut items = table.remove(id) else []
             for existing in items:
-                if !found and existing.loosely_equals(item.clone()):
+                if existing.loosely_equals(item.clone()):
                     found = true
+                    break
             table[id] = items
         else:
             mut {string=[ScratchValue]} by_list = local_table.remove(calling_instance_id) else {=}
             mut items = by_list.remove(id) else []
             for existing in items:
-                if !found and existing.loosely_equals(item.clone()):
+                if existing.loosely_equals(item.clone()):
                     found = true
+                    break
             by_list[id] = items
             local_table[calling_instance_id] = by_list
         found
@@ -1117,8 +1126,9 @@ pub data Lists:
             mut items = table.remove(id) else []
             var i = 0
             for existing in items:
-                if result == 0 and existing.loosely_equals(item.clone()):
+                if existing.loosely_equals(item.clone()):
                     result = i + 1
+                    break
                 i += 1
             table[id] = items
         else:
@@ -1126,8 +1136,9 @@ pub data Lists:
             mut items = by_list.remove(id) else []
             var i = 0
             for existing in items:
-                if result == 0 and existing.loosely_equals(item.clone()):
+                if existing.loosely_equals(item.clone()):
                     result = i + 1
+                    break
                 i += 1
             by_list[id] = items
             local_table[calling_instance_id] = by_list
@@ -1177,6 +1188,12 @@ pub data Positions:
 
     req Position get(string target_id):
         table[target_id] else Position(x = 0.0, y = 0.0, direction = 90.0)
+
+    req bool has(string target_id):
+        if let _ = table[target_id]:
+            true
+        else:
+            false
 
     def set(string target_id, Position p):
         table[target_id] = p
@@ -1441,6 +1458,10 @@ pub data TargetCostumes:
 
     req [string] get(string target_id):
         table[target_id] else []
+
+    req int count(string target_id):
+        let names = table[target_id] else []
+        names.length
 
     # 1-based, matching real Scratch's own "item # of thing in list"
     # convention (`Lists.index_of`'s own doc comment) -- `0` if not found
@@ -2164,18 +2185,92 @@ def bool pen_colors_touch(PenColor a, PenColor b):
 # assets to actually finish decoding (`render_stamp_for_test`'s own doc
 # comment, `pen.br`, on why `MinimalPlugins` alone can't do that).
 def bool scan_scene_for_color(SoundQueue sound_queue, isize min_x, isize max_x, isize min_y, isize max_y, PenColor target):
-    var found = false
     var mut py = min_y
     while py <= max_y:
         var mut px = min_x
         while px <= max_x:
-            if !found:
-                let pixel = sound_queue.get_scene_pixel(px, py)
-                if pen_colors_touch(pixel, target):
-                    found = true
+            let pixel = sound_queue.get_scene_pixel(px, py)
+            if pen_colors_touch(pixel, target):
+                return true
             px = px + 1
         py = py + 1
-    found
+    false
+
+# Samples this sprite's own costume pixel at canvas-space coordinate (px, py),
+# applying rotation, flip, and scaling. Returns PenColor with a = 0.0 if the
+# pixel falls outside the costume bounds or is transparent.
+def PenColor sample_sprite_color([uint8] pixels, float32 src_width, float32 src_height, float32 dest_width, float32 dest_height, float32 x, float32 y, float32 direction, string rotation_style, isize px, isize py):
+    if px < 0 or px >= 480 or py < 0 or py >= 360 or pixels.length == 0 or dest_width <= 0.0 or dest_height <= 0.0:
+        return PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
+    let half_w = dest_width / 2.0
+    let half_h = dest_height / 2.0
+    var radians = 0.0
+    var flip = false
+    if rotation_style == "all around":
+        radians = (90.0 - direction) * 0.017453292
+    elif rotation_style == "left-right":
+        flip = direction < 0.0
+    let cos_r = cos(radians) as float32
+    let sin_r = sin(radians) as float32
+    let wx = ((px as float32) + 0.5) - 240.0
+    let wy = 180.0 - ((py as float32) + 0.5)
+    let dx = wx - x
+    let dy = wy - y
+    let local_x = (cos_r * dx) + (sin_r * dy)
+    let local_y = (0.0 - (sin_r * dx)) + (cos_r * dy)
+    if local_x < (0.0 - half_w) or local_x > half_w or local_y < (0.0 - half_h) or local_y > half_h:
+        return PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
+    var mut u = (local_x + half_w) / dest_width
+    let v = (half_h - local_y) / dest_height
+    if flip:
+        u = 1.0 - u
+    let src_w = src_width
+    let src_h = src_height
+    var mut sx = (u * src_w) as isize
+    var mut sy = (v * src_h) as isize
+    let src_w_i = src_w as isize
+    let src_h_i = src_h as isize
+    if sx < 0:
+        sx = 0
+    if sx >= src_w_i:
+        sx = src_w_i - 1
+    if sy < 0:
+        sy = 0
+    if sy >= src_h_i:
+        sy = src_h_i - 1
+    let src_i = ((sy * src_w_i) + sx) * 4
+    if src_i < 0 or (src_i + 3) >= pixels.length:
+        return PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
+    let byte_r = pixels[src_i]
+    let byte_g = pixels[src_i + 1]
+    let byte_b = pixels[src_i + 2]
+    let byte_a = pixels[src_i + 3]
+    let sa = (byte_a as float32) / 255.0
+    if sa <= 0.05:
+        return PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
+    PenColor(r = (byte_r as float32) / 255.0, g = (byte_g as float32) / 255.0, b = (byte_b as float32) / 255.0, a = sa)
+
+# Scans a canvas-pixel-space bounding box for sensing_coloristouchingcolor:
+# for any pixel where the sprite's own costume matches mask_color, checks whether
+# the scene (stage background, pen marks, or other sprites) matches target_color.
+def bool scan_scene_for_color_touching_color(SoundQueue sound_queue, [uint8] sprite_pixels, float32 src_w, float32 src_h, float32 dest_w, float32 dest_h, float32 sprite_x, float32 sprite_y, float32 direction, string rotation_style, isize min_x, isize max_x, isize min_y, isize max_y, PenColor mask_color, PenColor target_color):
+    var mut py = min_y
+    while py <= max_y:
+        var mut px = min_x
+        while px <= max_x:
+            let sprite_color = sample_sprite_color(sprite_pixels, src_w, src_h, dest_w, dest_h, sprite_x, sprite_y, direction, rotation_style, px, py)
+            if sprite_color.a > 0.05 and pen_colors_touch(sprite_color, mask_color):
+                # Check stage_composite first (background and pen marks underneath sprites)
+                let stage_pixel = sound_queue.get_stage_pixel(px, py)
+                if pen_colors_touch(stage_pixel, target_color):
+                    return true
+                # Check scene_composite (other sprites on top or next to this sprite)
+                let scene_pixel = sound_queue.get_scene_pixel(px, py)
+                if pen_colors_touch(scene_pixel, target_color) and !pen_colors_touch(scene_pixel, sprite_color):
+                    return true
+            px = px + 1
+        py = py + 1
+    false
 
 # One deferred pen mark -- `exec_simple` has no `Assets<Image>`/`Commands`
 # access (same reason `SoundRequest`/`CloneRequest` themselves exist), so
@@ -2239,12 +2334,7 @@ struct StampRequest:
 # else covers it), before `compose_scene_for_touching` has run even
 # once (this project's very first tick).
 def [uint8] blank_scene_composite_data():
-    mut data = []
-    var i = 0
-    while i < (480 * 360 * 4):
-        data.push(255 as uint8)
-        i = i + 1
-    data
+    [255 as uint8 for 480 * 360 * 4]
 
 @resource
 pub data SoundQueue:
@@ -2342,6 +2432,7 @@ pub data SoundQueue:
     # gates the per-tick scene compositor.
     var bool touching_color_used
     var [string] stop_other_requests
+    var mut [string] restart_hat_requests
     # Nesting depth of `drive_thread_to_completion` (a `broadcast and wait` whose
     # receiver itself does `broadcast and wait`, ...). Bounded so a forged or
     # self-recursive `when I receive A: broadcast A and wait` cannot overflow the
@@ -2364,7 +2455,7 @@ pub data SoundQueue:
     # lookup) -- a clone shares its origin's own sound list, never has
     # its own, same reasoning `PlaySound`'s own `instance_type_of`
     # resolution already documents.
-    {string={string=float32}} sound_durations
+    var mut {string={string=float32}} sound_durations
     # A plain copy of `BackdropSwitchHats.hats` -- `looks_
     # switchbackdroptoandwait`'s own `exec_simple` case (`SwitchBackdropToAndWait`)
     # needs to find every `event_whenbackdropswitchesto` hat matching the
@@ -2485,6 +2576,14 @@ pub data SoundQueue:
     # wouldn't; every other real semantic (z-order, rotation/flip/scale,
     # ghost, pen marks, backdrop) is faithful.
     var mut [uint8] scene_composite
+    # Software composite of the stage (backdrop + pen marks) BEFORE sprites
+    # are composited on top, used by `sensing_coloristouchingcolor` to test
+    # what color on the stage is being touched under the sprite.
+    var mut [uint8] stage_composite
+    # Cached costume pixel buffers of visible sprites, keyed by target_id.
+    var mut {string=[uint8]} sprite_costumes
+    # Cached costume source dimensions `[width, height]`, keyed by target_id.
+    var mut {string=[float32]} sprite_costume_dims
 
     # `(0, 0, 0, 0)` (fully transparent) for any out-of-bounds `(x, y)` --
     # the same "malformed input degrades gracefully" convention this
@@ -2497,25 +2596,47 @@ pub data SoundQueue:
             PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
         else:
             let i = ((y * 480) + x) * 4
-            # Bare `self.field[idx] as T` (nothing else wrapping the
-            # cast) mis-transpiles into a *string* `.trim().parse()`
-            # cast -- the same real `boring` transpiler quirk already
-            # documented (and worked around the same way) in `draw_
-            # stamp`'s own doc comment, `pen.br`.
-            let byte_r = scene_composite[i]
-            let byte_g = scene_composite[i + 1]
-            let byte_b = scene_composite[i + 2]
-            let byte_a = scene_composite[i + 3]
-            PenColor(r = (byte_r as float32) / 255.0, g = (byte_g as float32) / 255.0, b = (byte_b as float32) / 255.0, a = (byte_a as float32) / 255.0)
+            if (i + 3) >= scene_composite.length:
+                PenColor(r = 1.0, g = 1.0, b = 1.0, a = 1.0)
+            else:
+                # Bare `self.field[idx] as T` (nothing else wrapping the
+                # cast) mis-transpiles into a *string* `.trim().parse()`
+                # cast -- the same real `boring` transpiler quirk already
+                # documented (and worked around the same way) in `draw_
+                # stamp`'s own doc comment, `pen.br`.
+                let byte_r = scene_composite[i]
+                let byte_g = scene_composite[i + 1]
+                let byte_b = scene_composite[i + 2]
+                let byte_a = scene_composite[i + 3]
+                PenColor(r = (byte_r as float32) / 255.0, g = (byte_g as float32) / 255.0, b = (byte_b as float32) / 255.0, a = (byte_a as float32) / 255.0)
+
+    req PenColor get_stage_pixel(isize x, isize y):
+        if x < 0 or x >= 480 or y < 0 or y >= 360:
+            PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
+        else:
+            let i = ((y * 480) + x) * 4
+            if (i + 3) >= stage_composite.length:
+                PenColor(r = 1.0, g = 1.0, b = 1.0, a = 1.0)
+            else:
+                let byte_r = stage_composite[i]
+                let byte_g = stage_composite[i + 1]
+                let byte_b = stage_composite[i + 2]
+                let byte_a = stage_composite[i + 3]
+                PenColor(r = (byte_r as float32) / 255.0, g = (byte_g as float32) / 255.0, b = (byte_b as float32) / 255.0, a = (byte_a as float32) / 255.0)
+
+    req [uint8] get_sprite_costume_pixels(string target_id):
+        sprite_costumes[target_id] else []
+
+    req [float32] get_sprite_costume_dims(string target_id):
+        sprite_costume_dims[target_id] else []
 
     req float32 get_sound_duration(string target_id, string sound_name):
-        let {string=float32} by_name = sound_durations[target_id] else {=}
-        by_name[sound_name] else 0.0
+        sound_durations.get(target_id)?.get(sound_name) else 0.0
 
     req float32 get_volume(string target_id):
         volumes[target_id] else 100.0
 
-    def set_volume(string target_id, float32 v):
+    pub def set_volume(string target_id, float32 v):
         volumes[target_id] = v
 
     # See `Positions.remove`'s own doc comment -- same reason, same shape.
@@ -2555,7 +2676,7 @@ pub data SoundQueue:
     req float32 get_pitch(string target_id):
         pitches[target_id] else 0.0
 
-    def set_pitch(string target_id, float32 v):
+    pub def set_pitch(string target_id, float32 v):
         pitches[target_id] = v
 
     # See `Positions.remove`'s own doc comment -- same reason, same shape.
@@ -2565,7 +2686,7 @@ pub data SoundQueue:
     req float32 get_pan(string target_id):
         pans[target_id] else 0.0
 
-    def set_pan(string target_id, float32 v):
+    pub def set_pan(string target_id, float32 v):
         pans[target_id] = v
 
     # See `Positions.remove`'s own doc comment -- same reason, same shape.
@@ -2820,6 +2941,7 @@ def int resolve_list_index(ScratchValue idx_val, int len, bool allow_end):
 struct ReceiverScript:
     string target_id
     [Block] body
+    string hat_id
 
 @resource
 pub data Broadcasts:

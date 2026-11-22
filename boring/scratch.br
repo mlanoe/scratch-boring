@@ -334,7 +334,10 @@ pub def setup_scratch_project(mut Commands commands, ProjectPath project_path, A
         # for why (a real, documented simplification, not real per-run
         # entropy).
         commands.insert_resource(Rng(state = 88172645463325252 as uint64))
-        commands.insert_resource(SoundQueue(play_queue = [], stop_all_requested = false, volumes = build_sound_volume_table(project.clone()), pitches = {=}, pans = {=}, effects = {=}, rotation_styles = build_target_rotation_styles(project.clone()), sound_durations = build_target_sound_durations(project.clone()), instance_types = build_instance_types_table(project.clone()), next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], touching_color_used = build_uses_touching_color(project.clone()), drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = backdrop_switch_hats.clone(), draggable = build_target_draggable(project.clone()), pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = blank_scene_composite_data()))
+        let uses_touching_color = build_uses_touching_color(project.clone())
+        let scene_composite = if uses_touching_color: blank_scene_composite_data() else: []
+        let stage_composite = scene_composite.clone()
+        commands.insert_resource(SoundQueue(play_queue = [], stop_all_requested = false, volumes = build_sound_volume_table(project.clone()), pitches = {=}, pans = {=}, effects = {=}, rotation_styles = build_target_rotation_styles(project.clone()), sound_durations = build_target_sound_durations(project.clone()), instance_types = build_instance_types_table(project.clone()), next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], restart_hat_requests = [], touching_color_used = uses_touching_color, drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = backdrop_switch_hats.clone(), draggable = build_target_draggable(project.clone()), pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = scene_composite, stage_composite = stage_composite, sprite_costumes = {=}, sprite_costume_dims = {=}))
         commands.insert_resource(EffectCache(keys = {=}, handles = {=}))
         commands.insert_resource(SpeechBubbles(table = {=}))
         # Every green-flag hat starts its own thread, project-wide -- real
@@ -350,6 +353,7 @@ pub def setup_scratch_project(mut Commands commands, ProjectPath project_path, A
         for script in greenflag_scripts:
             greenflag_threads.push(spawn_thread(script))
         commands.insert_resource(PendingThreads(queue = greenflag_threads))
+        let loaded_project = project.clone()
         for target in project.targets:
             # Initial placement here still comes straight from the target's
             # own saved x/y (not `Positions`, which is the *live*, mutable
@@ -363,7 +367,7 @@ pub def setup_scratch_project(mut Commands commands, ProjectPath project_path, A
             # for why this means a bubble currently renders exactly at the
             # sprite's own anchor point rather than visually offset above
             # it (a deliberate simplification, not an oversight).
-            if let costume_path = extract_current_costume_to_temp_file(project_path.path.clone(), target_name.clone()):
+            if let costume_path = extract_costume_at_index_for_project(project_path.path.clone(), loaded_project.clone(), target_name.clone(), target.current_costume):
                 # A real costume was extracted (only possible when
                 # `ProjectPath` names an actual `.sb3` zip, never a
                 # hand-authored raw-JSON fixture -- see that function's own
@@ -385,10 +389,13 @@ pub def setup_scratch_project(mut Commands commands, ProjectPath project_path, A
                 # `handles.length == costumes.length` for every target.
                 mut costume_handles = []
                 for i in 0..<target.costumes.length:
-                    if let p = extract_costume_at_index_for_project(project_path.path.clone(), project, target_name.clone(), i):
-                        costume_handles.push(asset_server.load(p.toString()))
-                    else:
+                    if i == target.current_costume:
                         costume_handles.push(asset_server.load(costume_path.toString()))
+                    else:
+                        if let p = extract_costume_at_index_for_project(project_path.path.clone(), loaded_project.clone(), target_name.clone(), i):
+                            costume_handles.push(asset_server.load(p.toString()))
+                        else:
+                            costume_handles.push(asset_server.load(costume_path.toString()))
                 mut real_costume_root = commands.spawn((
                     ScratchSprite(target_id = target_name.clone()),
                     Sprite.from_image(asset_server.load(costume_path.toString())),
@@ -491,18 +498,30 @@ pub def setup_scratch_project(mut Commands commands, ProjectPath project_path, A
 pub def run_pending_threads():
     # Threads are moved out of the queue one by one (no deep clone of every
     # thread's frame stack per tick, plus another per thread).
-    var mut still_running = []
+    var mut [Thread] still_running = []
     # Targets whose remaining threads were ended by `stop other scripts in sprite`
     # earlier in this same tick, and the `stop all` latch.
     mut skip_targets = {=}
+    mut skip_hats = {=}
     var stopped_all = false
     .resource.pending_threads.queue.reverse()
     while .resource.pending_threads.queue.length > 0:
         var mut t = .resource.pending_threads.queue.pop()
         let skipped = skip_targets[t.target_id.clone()] else false
-        if !skipped and !stopped_all:
+        let hat_key = if t.hat_id != "": "{t.target_id}:{t.hat_id}" else: ""
+        let skipped_hat = if hat_key != "": (skip_hats[hat_key.clone()] else false) else: false
+        if !skipped and !skipped_hat and !stopped_all:
             let done = step_thread(t)
             for script in t.spawned.clone():
+                if script.hat_id != "":
+                    let cancel_key = "{script.target_id}:{script.hat_id}"
+                    skip_hats[cancel_key.clone()] = true
+                    mut [Thread] kept_running = []
+                    for running in still_running:
+                        let r_key = if running.hat_id != "": "{running.target_id}:{running.hat_id}" else: ""
+                        if r_key != cancel_key:
+                            kept_running.push(running)
+                    still_running = kept_running
                 still_running.push(spawn_thread(script))
             t.spawned = []
             if .resource.sound_queue.stop_all_threads_requested:
@@ -518,14 +537,24 @@ pub def run_pending_threads():
             elif .resource.sound_queue.stop_other_requests.length > 0:
                 for stop_target in .resource.sound_queue.stop_other_requests.clone():
                     skip_targets[stop_target.clone()] = true
-                    mut kept = []
+                    mut [Thread] kept = []
                     for running in still_running:
                         if running.target_id != stop_target:
                             kept.push(running)
                     still_running = kept
                 .resource.sound_queue.stop_other_requests = []
-            if !done and !stopped_all:
+            let was_restarted = if hat_key != "": (skip_hats[hat_key.clone()] else false) else: false
+            if !done and !stopped_all and !was_restarted:
                 still_running.push(t)
+    if .resource.sound_queue.restart_hat_requests.length > 0:
+        for r_key in .resource.sound_queue.restart_hat_requests.clone():
+            mut [Thread] kept_restart = []
+            for running in still_running:
+                let r_hat_key = if running.hat_id != "": "{running.target_id}:{running.hat_id}" else: ""
+                if r_hat_key != r_key:
+                    kept_restart.push(running)
+            still_running = kept_restart
+        .resource.sound_queue.restart_hat_requests = []
     .resource.pending_threads.queue = still_running
 
 # Marker component for a currently-playing sound entity -- lets
@@ -534,7 +563,7 @@ pub def run_pending_threads():
 # scoped to any one target).
 @component
 pub data PlayingSound:
-    pass
+    string target_id
 
 # Drains `SoundQueue` each tick: handles `stop_all_requested` first (despawn
 # every `PlayingSound` entity, matching real Scratch's own ordering --
@@ -578,7 +607,7 @@ pub def play_queued_sounds(mut Commands commands, ProjectPath project_path, Asse
         # the final result is simpler and works regardless of which
         # overload actually ran.
         let rate = pow(2.0, request.pitch / 120.0) as float32
-        if let sound_path = extract_sound_to_temp_file(project_path.path.clone(), request.target_id, request.sound_name):
+        if let sound_path = extract_sound_to_temp_file(project_path.path.clone(), request.target_id.clone(), request.sound_name):
             let Handle<AudioSource> handle = asset_server.load(sound_path.toString())
             # `PlaybackSettings.DESPAWN` bound to its own local first, not
             # `PlaybackSettings.DESPAWN.with_volume(...)` chained inline --
@@ -600,7 +629,7 @@ pub def play_queued_sounds(mut Commands commands, ProjectPath project_path, Asse
             # documented side effect (below) not worth paying for a
             # project that never asked for it.
             if request.pan == 0.0:
-                commands.spawn((PlayingSound(), AudioPlayer(handle), settings))
+                commands.spawn((PlayingSound(target_id = request.target_id.clone()), AudioPlayer(handle), settings))
             else:
                 var mut spatial_settings = settings
                 spatial_settings.spatial = true
@@ -618,7 +647,31 @@ pub def play_queued_sounds(mut Commands commands, ProjectPath project_path, Asse
                 # the way a real dedicated `StereoPannerNode` achieves --
                 # `bevy_audio` genuinely has nothing closer to offer.
                 let offset = (request.pan / 100.0) * 0.9
-                commands.spawn((PlayingSound(), AudioPlayer(handle), spatial_settings, Transform.from_xyz(offset, 0.0, 0.0)))
+                commands.spawn((PlayingSound(target_id = request.target_id.clone()), AudioPlayer(handle), spatial_settings, Transform.from_xyz(offset, 0.0, 0.0)))
+
+# Dynamically retargets volume and pitch on currently playing sounds:
+# when a target changes volume or pitch while a sound is already playing,
+# this updates the live PlaybackSettings component each tick to reflect
+# the target's current values.
+@schedule(Update)
+@after(play_queued_sounds)
+pub def sync_playing_sounds(PlayingSound sound, mut PlaybackSettings settings):
+    let vol = .resource.soundQueue.get_volume(sound.target_id.clone())
+    settings.volume = Volume.Linear(vol / 100.0)
+    let pitch = .resource.soundQueue.get_pitch(sound.target_id.clone())
+    let rate = pow(2.0, pitch / 120.0) as float32
+    settings.speed = rate
+
+# Dynamically retargets pan on currently playing spatial sounds:
+# when a target changes pan while a sound is already playing,
+# this updates the live Transform translation.x each tick.
+@schedule(Update)
+@after(play_queued_sounds)
+pub def sync_spatial_playing_sounds(PlayingSound sound, PlaybackSettings settings, mut Transform transform):
+    if settings.spatial:
+        let pan = .resource.soundQueue.get_pan(sound.target_id.clone())
+        let offset = (pan / 100.0) * 0.9
+        transform.translation.x = offset
 
 # Drains `SoundQueue.clone_requests`, queued by `control_create_clone_of`'s
 # `exec_simple` case (see that case's own comment, `interpreter.br`, and
@@ -684,7 +737,7 @@ pub def spawn_pending_clones(mut Commands commands, mut SoundQueue sound_queue, 
         # step) -- same as every other hat-check system, since this is a
         # brand-new top-level trigger, not a nested broadcast.
         for template in start_as_clone_hats.get(request.origin_name.clone()):
-            let script = ReceiverScript(target_id = request.new_id.clone(), body = template.body)
+            let script = ReceiverScript(target_id = request.new_id.clone(), body = template.body, hat_id = "")
             pending.queue.push(spawn_thread(script))
 
 # Drains `SoundQueue.despawn_requests`, queued by `control_delete_this_
@@ -841,12 +894,11 @@ pub def sync_reporter_watchers(ReporterWatcherTag tag, mut Text2d text2d):
 @schedule(Update)
 @after(run_pending_threads)
 pub def sync_list_watchers(ListWatcherTag tag, mut Text2d text2d, mut Visibility visibility):
-    let contents = list_watcher_display_string(.resource.lists.clone(), tag.list_id.clone())
-    # `data_showlist`/`data_hidelist`'s own real effect -- same "write
-    # the real component every tick" pattern `sync_variable_watchers`
-    # already uses.
-    visibility.pointee = if .resource.lists.watcher_shown(tag.list_id.clone()): Visibility.Visible else: Visibility.Hidden
-    text2d.pointee = Text2d.new("{tag.label}\n{contents}".to_string())
+    let shown = .resource.lists.watcher_shown(tag.list_id.clone())
+    visibility.pointee = if shown: Visibility.Visible else: Visibility.Hidden
+    if shown:
+        let contents = list_watcher_display_string(.resource.lists.clone(), tag.list_id.clone())
+        text2d.pointee = Text2d.new("{tag.label}\n{contents}".to_string())
 
 # Keeps the ask box's real `Visibility`/`Text2d` in sync with `Vars.
 # is_asking()`/`ask_buffer` every tick -- same "write the real component
@@ -1170,7 +1222,7 @@ pub def sync_scratch_timer(mut ScratchTimer timer, Time time, mut SoundQueue sou
         timer.reset_base = timer.elapsed
         sound_queue.reset_timer_requested = false
     else:
-        timer.elapsed = timer.elapsed + time.delta_secs()
+        timer.elapsed = timer.elapsed + (time.delta_secs() as float32)
 
 # Checked directly against real Bevy input (via `key_option_just_pressed`),
 # not through `KeyboardState` -- an edge-triggered check, run once per tick,
@@ -1201,7 +1253,7 @@ pub def check_key_press_hats(ButtonInput<KeyCode> keyboard, KeyPressHats key_pre
             # iteration, and every iteration needs it again.
             if key_option_just_pressed(keyboard.clone(), hat.key_option):
                 for instance_id in instances_of(sound_queue.instance_types.clone(), hat.script.target_id.clone()):
-                    let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone())
+                    let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone(), hat_id = "")
                     pending.queue.push(spawn_thread(script))
 
 # `event_whenthisspriteclicked` -- edge-triggered against real Bevy input
@@ -1249,7 +1301,7 @@ pub def check_click_hats(ButtonInput<MouseButton> mouse_buttons, MouseState mous
                 # below needs. No visibility gate either -- the Stage has
                 # no `looks_hide`/`looks_show` concept of its own.
                 if mouse.x >= -240.0 and mouse.x <= 240.0 and mouse.y >= -180.0 and mouse.y <= 180.0:
-                    let script = ReceiverScript(target_id = "Stage", body = hat.script.body.clone())
+                    let script = ReceiverScript(target_id = "Stage", body = hat.script.body.clone(), hat_id = "")
                     pending.queue.push(spawn_thread(script))
             else:
                 for instance_id in instances_of(sound_queue.instance_types.clone(), origin_name.clone()):
@@ -1261,7 +1313,7 @@ pub def check_click_hats(ButtonInput<MouseButton> mouse_buttons, MouseState mous
                         let half_w = (dim.width * scale) / 2.0
                         let half_h = (dim.height * scale) / 2.0
                         if touching_point(pos.x, pos.y, half_w, half_h, mouse.x, mouse.y):
-                            let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone())
+                            let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone(), hat_id = "")
                             pending.queue.push(spawn_thread(script))
 
 # Real click-and-drag mouse interaction, unlocked by `sensing_
@@ -1290,18 +1342,17 @@ pub def check_click_hats(ButtonInput<MouseButton> mouse_buttons, MouseState mous
 @after(run_pending_threads)
 pub def handle_sprite_dragging(ButtonInput<MouseButton> mouse_buttons, MouseState mouse, SoundQueue sound_queue, LooksStates looks, TargetCostumeDims costume_dims, LayerOrders layer_orders, mut Positions positions, mut DragState drag_state):
     if mouse_buttons.just_pressed(MouseButton.Left):
-        let {string=string} instance_types = sound_queue.instance_types.clone()
         let {string=bool} draggable_now = sound_queue.draggable.clone()
         var mut best_id = ""
         var best_order = 0
         var found = false
-        for id, origin_name in instance_types:
-            let is_draggable = draggable_now[id.clone()] else false
+        for id, is_draggable in draggable_now:
             if is_draggable:
                 let s = looks.get(id.clone())
                 if s.visible:
                     let pos = positions.get(id.clone())
-                    let dim = costume_dims.get(origin_name.clone(), s.costume_index)
+                    let origin_name = sound_queue.instance_type_of(id.clone())
+                    let dim = costume_dims.get(origin_name, s.costume_index)
                     let scale = s.size / 100.0
                     let half_w = (dim.width * scale) / 2.0
                     let half_h = (dim.height * scale) / 2.0
@@ -1368,7 +1419,7 @@ pub def check_greater_than_hats():
             false
         if is_true and !hat.was_true:
             for instance_id in instances_of(.resource.sound_queue.instance_types.clone(), hat.script.target_id.clone()):
-                let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone())
+                let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone(), hat_id = "")
                 .resource.pending_threads.queue.push(spawn_thread(script))
         new_hats.push(GreaterThanHat(menu = hat.menu, value_expr = hat.value_expr, was_true = is_true, script = hat.script))
     .resource.greater_than_hats.hats = new_hats
@@ -1400,7 +1451,7 @@ pub def check_touching_object_hats():
             let is_touching = eval(hat.touching_block.clone(), top_frame).truthy()
             let was_true = was_true_by_instance[instance_id.clone()] else false
             if is_touching and !was_true:
-                let script = ReceiverScript(target_id = instance_id.clone(), body = hat.script.body.clone())
+                let script = ReceiverScript(target_id = instance_id.clone(), body = hat.script.body.clone(), hat_id = "")
                 .resource.pending_threads.queue.push(spawn_thread(script))
             new_was_true[instance_id] = is_touching
         new_hats.push(TouchingObjectHat(touching_block = hat.touching_block, was_true_by_instance = new_was_true, script = hat.script))
@@ -1431,7 +1482,7 @@ pub def check_backdrop_switch_hats(mut BackdropSwitchHats backdrop_hats, LooksSt
         for hat in hats:
             if hat.backdrop_name == current_name:
                 for instance_id in instances_of(sound_queue.instance_types.clone(), hat.script.target_id.clone()):
-                    let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone())
+                    let script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone(), hat_id = "")
                     pending.queue.push(spawn_thread(script))
 
 # Copies each target's `Positions` entry onto its `ScratchSprite` entity's
@@ -1665,7 +1716,7 @@ def main():
 pub def string stage_var_value(string path, Vars vars, string var_name):
     if let project = Sb3Project.load_json_for_boring(path):
         let var_id = find_stage_var_id(project, var_name)
-        let value = vars.get(var_id, "")
+        let value = vars.get_global(var_id)
         "{value}"
     else:
         ""

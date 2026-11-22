@@ -1,0 +1,113 @@
+{
+  "targets": [
+    {
+      "isStage": true,
+      "name": "Stage",
+      "variables": {
+        "var_dist_missing": ["dist_missing", 0]
+      },
+      "lists": {},
+      "broadcasts": {},
+      "blocks": {},
+      "comments": {},
+      "currentCostume": 0,
+      "costumes": [
+        {
+          "name": "backdrop1",
+          "dataFormat": "svg",
+          "assetId": "bg",
+          "md5ext": "bg.svg",
+          "rotationCenterX": 0,
+          "rotationCenterY": 0
+        }
+      ],
+      "sounds": [],
+      "volume": 100,
+      "layerOrder": 0,
+      "tempo": 60,
+      "videoTransparency": 50,
+      "videoState": "on",
+      "textToSpeechLanguage": null
+    },
+    {
+      "isStage": false,
+      "name": "A",
+      "variables": {},
+      "lists": {},
+      "broadcasts": {},
+      "blocks": {
+        "hat1": {
+          "opcode": "event_whenflagclicked",
+          "next": "set_dist_missing",
+          "parent": null,
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": true,
+          "x": 0,
+          "y": 0
+        },
+        "expr_dist_missing": {
+          "opcode": "sensing_distanceto",
+          "next": null,
+          "parent": "set_dist_missing",
+          "inputs": {
+            "DISTANCETOMENU": [1, [10, "NonExistentSprite"]]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "set_dist_missing": {
+          "opcode": "data_setvariableto",
+          "next": null,
+          "parent": "hat1",
+          "inputs": {
+            "VALUE": [1, "expr_dist_missing"]
+          },
+          "fields": {
+            "VARIABLE": ["dist_missing", "var_dist_missing"]
+          },
+          "shadow": false,
+          "topLevel": false
+        }
+      },
+      "comments": {},
+      "currentCostume": 0,
+      "costumes": [
+        {
+          "name": "costumeA",
+          "dataFormat": "svg",
+          "assetId": "cA",
+          "md5ext": "cA.svg",
+          "rotationCenterX": 0,
+          "rotationCenterY": 0
+        }
+      ],
+      "sounds": [],
+      "volume": 100,
+      "layerOrder": 1,
+      "visible": true,
+      "x": 50,
+      "y": 50,
+      "size": 100,
+      "direction": 90,
+      "draggable": false,
+      "rotationStyle": "all around"
+    }
+  ],
+  "monitors": [
+    {
+      "id": "var_dist_missing",
+      "mode": "default",
+      "opcode": "data_variable",
+      "params": {"VARIABLE": "dist_missing"},
+      "spriteName": null,
+      "value": 0,
+      "width": 0, "height": 0, "x": 0, "y": 20,
+      "visible": true
+    }
+  ],
+  "extensions": [],
+  "meta": {}
+}

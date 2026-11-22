@@ -197,7 +197,7 @@ pub def draw_pen_marks(mut SoundQueue sound_queue, mut PenCanvas pen_canvas, mut
         return
     guard let imageFixed = Assets.get_mut(images, pen_canvas.handle) else return
     var mut image = imageFixed
-    guard let dataFixed = image.data.clone() else return
+    guard let dataFixed = image.data.take() else return
     var mut data = dataFixed
     if sound_queue.pen_clear_requested:
         var i = 0
@@ -438,9 +438,10 @@ pub def draw_stamps(mut SoundQueue sound_queue, TargetCostumeDims costume_dims, 
                     # Real Scratch's stamp includes the sprite's graphic
                     # effects: run the same CPU pass `sync_graphic_effects`
                     # uses over the source pixels first (same-size output).
-                    var mut stamp_pixels = src_pixels.clone()
-                    if !effects_are_identity(stamp_req.fx_color, stamp_req.fx_fisheye, stamp_req.fx_whirl, stamp_req.fx_pixelate, stamp_req.fx_mosaic, stamp_req.fx_brightness):
-                        stamp_pixels = apply_graphic_effects(src_pixels, src_image.width() as float32, src_image.height() as float32, dim.width, dim.height, stamp_req.fx_color, stamp_req.fx_fisheye, stamp_req.fx_whirl, stamp_req.fx_pixelate, stamp_req.fx_mosaic, stamp_req.fx_brightness)
+                    let stamp_pixels = if !effects_are_identity(stamp_req.fx_color, stamp_req.fx_fisheye, stamp_req.fx_whirl, stamp_req.fx_pixelate, stamp_req.fx_mosaic, stamp_req.fx_brightness):
+                        apply_graphic_effects(src_pixels, src_image.width() as float32, src_image.height() as float32, dim.width, dim.height, stamp_req.fx_color, stamp_req.fx_fisheye, stamp_req.fx_whirl, stamp_req.fx_pixelate, stamp_req.fx_mosaic, stamp_req.fx_brightness)
+                    else:
+                        src_pixels
                     sources.push(StampSource(pixels = stamp_pixels, src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width * scale, dest_height = dim.height * scale, x = stamp_req.x, y = stamp_req.y, direction = stamp_req.direction, rotation_style = stamp_req.rotation_style.clone(), alpha_mult = alpha_mult))
                     resolved = true
         if !resolved:
@@ -450,7 +451,7 @@ pub def draw_stamps(mut SoundQueue sound_queue, TargetCostumeDims costume_dims, 
         return
     guard let imageFixed = Assets.get_mut(images, pen_canvas.handle) else return
     var mut image = imageFixed
-    guard let dataFixed = image.data.clone() else return
+    guard let dataFixed = image.data.take() else return
     var mut data = dataFixed
     for src in sources:
         draw_stamp(data, src)
@@ -474,11 +475,7 @@ pub def draw_stamps(mut SoundQueue sound_queue, TargetCostumeDims costume_dims, 
 # own doc comment on why), calls `draw_stamp` once, and hands the whole
 # resulting buffer back so a test can inspect any pixel it wants.
 pub def [uint8] render_stamp_for_test(float32 px, float32 py, float32 direction, string rotation_style, float32 ghost, [uint8] src_pixels, float32 src_width, float32 src_height, float32 dest_width, float32 dest_height):
-    mut data = []
-    var i = 0
-    while i < (480 * 360 * 4):
-        data.push(0 as uint8)
-        i = i + 1
+    mut data = [0 as uint8 for 480 * 360 * 4]
     let alpha_mult = 1.0 - (ghost / 100.0)
     let src = StampSource(pixels = src_pixels, src_width = src_width, src_height = src_height, dest_width = dest_width, dest_height = dest_height, x = px, y = py, direction = direction, rotation_style = rotation_style, alpha_mult = alpha_mult)
     draw_stamp(data, src)
@@ -519,11 +516,7 @@ pub def compose_scene_for_touching(Positions positions, LooksStates looks, Targe
     # backdrop, then once per sprite) reusing this same `data` binding,
     # the same "reused across more than one `var`-parameter call" shape
     # `draw_stamps` itself already needs `var mut` for.
-    var mut data = []
-    var i = 0
-    while i < (480 * 360 * 4):
-        data.push(255 as uint8)
-        i = i + 1
+    var mut data = [255 as uint8 for 480 * 360 * 4]
     let stage_handles = handle_by_target["Stage"] else []
     if stage_handles.length > 0:
         let stage_looks = looks.get("Stage")
@@ -545,6 +538,9 @@ pub def compose_scene_for_touching(Positions positions, LooksStates looks, Targe
                 let pen_color = PenColor(r = (pr as float32) / 255.0, g = (pg as float32) / 255.0, b = (pb as float32) / 255.0, a = (pa as float32) / 255.0)
                 blend_pixel(data, j, pen_color)
                 j = j + 4
+    sound_queue.stage_composite = data.clone()
+    mut sprite_costumes = {=}
+    mut sprite_costume_dims = {=}
     let order = layer_orders.sorted_target_ids()
     for target_id in order:
         if target_id != "Stage":
@@ -562,6 +558,10 @@ pub def compose_scene_for_touching(Positions positions, LooksStates looks, Targe
                             let alpha_mult = 1.0 - (s.ghost / 100.0)
                             let p = positions.get(target_id.clone())
                             let style = sound_queue.get_rotation_style(target_id.clone())
-                            let sprite_src = StampSource(pixels = src_pixels, src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width * scale, dest_height = dim.height * scale, x = p.x, y = p.y, direction = p.direction, rotation_style = style.clone(), alpha_mult = alpha_mult)
+                            let sprite_src = StampSource(pixels = src_pixels.clone(), src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width * scale, dest_height = dim.height * scale, x = p.x, y = p.y, direction = p.direction, rotation_style = style.clone(), alpha_mult = alpha_mult)
                             draw_stamp(data, sprite_src)
+                            sprite_costumes[target_id.clone()] = src_pixels
+                            sprite_costume_dims[target_id.clone()] = [src_image.width() as float32, src_image.height() as float32]
+    sound_queue.sprite_costumes = sprite_costumes
+    sound_queue.sprite_costume_dims = sprite_costume_dims
     sound_queue.scene_composite = data
