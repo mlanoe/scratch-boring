@@ -43,7 +43,7 @@ struct Block:
 enum BlockKind:
     # reporters
     Literal(ScratchValue)
-    VarGet(string)                    # variable id
+    VarGet(int, bool, string)         # slot, is_local, variable id
     ArgGet(string)                    # procedure parameter name (argument_reporter_*)
     Add(Block, Block)
     Sub(Block, Block)
@@ -68,7 +68,7 @@ enum BlockKind:
     MathOp(string, Block)             # OPERATOR field verbatim ("abs"/"floor"/"sqrt"/"sin"/...), num expr
     Random(Block, Block)              # operator_random: from expr, to expr -- see `Rng`'s own doc comment
     # stack blocks
-    SetVar(string, Block)             # variable id, value expr
+    SetVar(int, bool, string, Block)  # slot, is_local, variable id, value expr
     Repeat(Block, [Block])            # count expr, body
     RepeatUntil(Block, [Block])       # condition expr, body
     Seq([Block])
@@ -88,7 +88,7 @@ enum BlockKind:
     ListDeleteAll(string)              # list id
     ListInsertAt(string, Block, Block) # list id, index expr, item expr
     ListReplaceAt(string, Block, Block) # list id, index expr, item expr
-    ChangeVar(string, Block)           # variable id, delta expr (data_changevariableby)
+    ChangeVar(int, bool, string, Block) # slot, is_local, variable id, delta expr (data_changevariableby)
     # `data_showvariable`/`data_hidevariable` -- VARIABLE is a real
     # *field* (resolved to a variable id at link time, same shape as
     # `SetVar`'s own VARIABLE field just above), no expr to evaluate at
@@ -668,6 +668,9 @@ struct Proc:
 pub data ProcTable:
     {string=Proc} table
 
+    req Proc get(string proc_name):
+        self.table[proc_name] else Proc(param_names = [], body = [], warp = false)
+
 # A procedure call's parameter bindings, active only while executing that
 # call's body -- `argument_reporter_string_number`/`argument_reporter_
 # boolean` blocks (`ArgGet`) read from this, never from `Vars` (parameters
@@ -692,121 +695,83 @@ struct Frame:
     req ScratchValue get(string name):
         params[name] else ScratchValue.Num(ScratchNumber.from_i64(0))
 
-# The runtime variable table for Phase 1's vertical slice: a flat map from
-# variable id to its current value. Real Scratch scopes variables per
-# sprite/Stage with per-clone instances sharing a shape (jscratch's
-# Type/Instance slot-array design, see README.md) -- deliberately not built
-# yet. Every variable this phase's linker resolves is a Stage (global)
-# variable, which is all jscratch's own Fibonacci fixtures use (confirmed:
-# both scripts run on a sprite but read/write only Stage-scoped variables,
-# so a single flat table is enough to validate load->link->run end to end;
-# per-sprite locals + clones are a real follow-up, not a shortcut taken by
-# accident).
+# ── Slot metadata for compile-time / link-time variable indexing ───────────
+struct VarSlots:
+    {string=int} slots
+    {string=bool} is_local
+
+    req int slot_of(string var_id):
+        slots[var_id] else -1
+
+    req bool is_local_var(string var_id):
+        is_local[var_id] else false
+
+# The runtime variable table: global variables are stored in a flat, dense
+# array `globals` indexed by integer slot (0 .. num_globals - 1) for direct
+# O(1) memory access without any hashing or string allocation.
+# Sprite-local variables are stored per instance in `local_table`, mapping
+# instance_id -> [ScratchValue] indexed by local integer slot.
+# String-id mappings (`var_slot`, `var_is_local`, `var_owner`) are retained
+# for backward compatibility, watchers, dynamic `sensing_of`, and tests.
 @resource
 pub data Vars:
-    var mut {string=ScratchValue} table
-    # Sprite-local variable support -- real Scratch scopes a variable
-    # either to the Stage (global, `table` above) or to one specific
-    # sprite (local, per-*clone-instance*: each clone gets its own
-    # independent copy at creation time, mutated independently
-    # thereafter -- same "per-instance state" shape `SoundQueue.volumes`/
-    # `.pitches`/`Positions`/`LooksStates` already established for the
-    # Type/Instance model). `var_owner` -- var id -> owning origin sprite
-    # name, or `""` if global/Stage -- is the single source of truth for
-    # which storage a given id resolves through; ids are real sb3 hash
-    # strings, globally unique across the whole project, so a local and a
-    # global id can never collide and this never needs disambiguating by
-    # anything but a plain lookup.
+    var mut [ScratchValue] globals
+    var mut {string=[ScratchValue]} local_table
+    var mut {string=int} var_slot
+    var mut {string=bool} var_is_local
     var mut {string=string} var_owner
-    # instance id -> {var id -> value}. A nested dict, same shape as the
-    # already-proven `SoundQueue.sound_durations` -- any intermediate
-    # binding off this needs the identical explicit-type-annotation
-    # workaround that field's own doc comment documents (a real `boring`
-    # transpiler quirk: a bare/`if let`-wrapped nested dict-index tail
-    # binding can lose its own type inference without one).
-    var mut {string={string=ScratchValue}} local_table
-    # `data_showvariable`/`data_hidevariable`'s own state -- whether each
-    # variable's on-stage watcher is currently shown, keyed by the same
-    # variable id `table` uses. Lives here, not its own resource, for the
-    # same reason `SoundQueue.volumes` lives on `SoundQueue` instead of a
-    # standalone `SoundVolumes` (that struct's own doc comment,
-    # runtime.br): `run_pending_threads` (`scratch.br`) is already at
-    # Bevy's hard 16-parameter `SystemParam` limit, so a genuinely new
-    # top-level resource isn't free. Arguably a *better* fit here than
-    # `SoundQueue.volumes` was for its own case, though, not just a place
-    # to hide it -- "is this variable's watcher shown" is a real property
-    # *of* a variable, keyed identically to `table` itself, not a
-    # cross-cutting concern borrowing space in an unrelated resource.
-    # Seeded once at link time (`build_vars`) from each variable's own
-    # saved monitor visibility, same as `LooksState.visible`'s own
-    # `target.visible_or(true)` seeding.
     var mut {string=bool} watcher_visible
-    # See `get_answer`/`set_answer`'s own doc comment below.
     var mut string answer
-    # `sensing_of`'s own name -> id lookup -- Stage/global variable *name*
-    # to `table`'s own id key, built once at link time (`build_vars`) from
-    # each Stage variable's own `Sb3Variable.name`/`.id`. Needed because
-    # `sensing_of`'s PROPERTY field, when it doesn't match one of the
-    # fixed builtin properties ("x position"/"volume"/etc), is a genuine
-    # *variable name* in real projects -- confirmed via real project data
-    # (694/1255-series projects sampled this session), not guessed: real
-    # PROPERTY values like "Parallax"/"SOUND" are project-specific global
-    # variable names, not builtins. Only Stage/global variables are ever
-    # resolvable this way -- this project has no sprite-local variables at
-    # all (a real, documented, pre-existing gap), so a `sensing_of` whose
-    # PROPERTY is actually a sprite-local name has nowhere to resolve to
-    # and falls back to `""` same as any other unrecognized PROPERTY.
     var mut {string=string} var_name_lookup
-    # `sensing_of`'s own name -> id lookup for a *sprite-local* variable,
-    # scoped by owning origin sprite name: {origin = {var name = var id}}.
-    # A nested dict, not a `"{origin}:{name}"` composite string key --
-    # neither sprite names nor variable names are `:`-free in the sb3
-    # format (arbitrary Unicode is legal there), so a composite key risks
-    # a genuine, silent cross-scope collision; the nested form costs
-    # nothing extra since this is always a single point lookup, never
-    # bulk-enumerated. `var_name_lookup` above stays global-only,
-    # unchanged.
     var mut {string={string=string}} local_var_name_lookup
 
-    # `calling_instance_id` is whichever instance's script is doing the
-    # reading -- `frame.target_id`/`scope.target_id` at every real call
-    # site. Global (`var_owner[id] == ""`) resolves through `table`
-    # exactly as before; anything else resolves through this specific
-    # instance's own `local_table` entry -- a clone's local variables are
-    # never shared with its origin or with sibling clones.
-    req ScratchValue get(string id, string calling_instance_id):
-        let owner = var_owner[id] else ""
-        if owner == "":
-            table[id] else ScratchValue.Num(ScratchNumber.from_i64(0))
+    # Direct slot-based access (used by interpreter for O(1) performance):
+    req ScratchValue get_global(int slot):
+        if slot >= 0 and slot < globals.length:
+            globals[slot]
         else:
-            let {string=ScratchValue} by_var = local_table[calling_instance_id] else {=}
-            by_var[id] else ScratchValue.Num(ScratchNumber.from_i64(0))
+            ScratchValue.Num(ScratchNumber.from_i64(0))
+
+    def set_global(int slot, ScratchValue v):
+        if slot >= 0 and slot < globals.length:
+            globals[slot] = v
+
+    # Conventional subscript operators []:
+    req ScratchValue get(int slot):
+        self.get_global(slot)
+
+    def set(int slot, ScratchValue v):
+        self.set_global(slot, v)
+
+    req ScratchValue get_local(int slot, string calling_instance_id):
+        let [ScratchValue] by_var = local_table[calling_instance_id] else []
+        if slot >= 0 and slot < by_var.length:
+            by_var[slot]
+        else:
+            ScratchValue.Num(ScratchNumber.from_i64(0))
+
+    def set_local(int slot, string calling_instance_id, ScratchValue v):
+        mut [ScratchValue] by_var = local_table.remove(calling_instance_id) else []
+        if slot >= 0 and slot < by_var.length:
+            by_var[slot] = v
+        local_table[calling_instance_id] = by_var
+
+    # String-id based access (kept for backward compatibility, watchers, sensing_of, tests):
+    req ScratchValue get(string id, string calling_instance_id):
+        let is_loc = var_is_local[id] else false
+        let slot = var_slot[id] else -1
+        if !is_loc:
+            self.get_global(slot)
+        else:
+            self.get_local(slot, calling_instance_id)
 
     def set(string id, string calling_instance_id, ScratchValue v):
-        let owner = var_owner[id] else ""
-        if owner == "":
-            table[id] = v
+        let is_loc = var_is_local[id] else false
+        let slot = var_slot[id] else -1
+        if !is_loc:
+            self.set_global(slot, v)
         else:
-            # Not `mut by_var = local_table[calling_instance_id] else {=}`
-            # followed by `by_var[id] = v` -- a real, freshly-found
-            # `boring` transpiler bug: index-*assignment* into a `mut`
-            # local bound from a `dict[key] else default` expression
-            # mis-transpiles to broken array-style `[key as usize]`
-            # codegen, even with an explicit type annotation on the
-            # binding (which *does* fix the read-only shape, see `get`
-            # above) -- confirmed empirically, not assumed, by trying
-            # exactly that shape first and hitting the same class of
-            # error already documented elsewhere in this file. A `mut`
-            # local bound to a *bare* `{=}` literal doesn't have this
-            # problem (confirmed working precedent: `build_target_sound_
-            # durations`'s own `by_name[s.name] = dur`), so this copies
-            # into a freshly-`{=}`-bound local instead of mutating the
-            # dict-index-derived one directly.
-            # Move the instance's dict out and back in (no copy) rather than
-            # rebuilding it entry by entry on every write.
-            mut {string=ScratchValue} by_var = local_table.remove(calling_instance_id) else {=}
-            by_var[id] = v
-            local_table[calling_instance_id] = by_var
+            self.set_local(slot, calling_instance_id, v)
 
     # `""` (never a real variable id) if no Stage/global variable has this
     # exact name -- a safe-default sentinel, not `string?`, matching this
@@ -857,7 +822,7 @@ pub data Vars:
     # already proves safe, unlike index-assignment *into* an intermediate
     # local, which `set` above works around for a different reason).
     def copy_local(string source_id, string new_id):
-        let {string=ScratchValue} src = local_table[source_id] else {=}
+        let [ScratchValue] src = local_table[source_id] else []
         local_table[new_id] = src
 
     # `despawn_pending_clones`'s own cleanup -- same reason/shape as
@@ -1636,9 +1601,9 @@ pub data KeyboardState:
 # assumption stops holding).
 @resource
 pub data MouseState:
-    float32 x
-    float32 y
-    bool down
+    pub var float32 x
+    pub var float32 y
+    pub var bool down
 
 # Real click-and-drag mouse interaction -- a fresh Bevy-only resource (not
 # threaded through `exec_simple` at all, unlike every other per-instance
@@ -1685,11 +1650,11 @@ pub data DragState:
 # `KeyboardState`/`MouseState`'s own headless defaults.
 @resource
 pub data ScratchTimer:
-    float32 elapsed
+    pub var float32 elapsed
     # `elapsed` at the last `reset timer`. `wait`/`glide` use raw `elapsed`, so a
     # reset no longer shifts their absolute deadlines; the `timer` reporter and
     # `when timer > n` read `elapsed - reset_base`.
-    float32 reset_base
+    pub var float32 reset_base
 
 # `operator_random`'s source of randomness -- Marsaglia's plain xorshift64
 # (shift/XOR only, deliberately *not* the higher-quality xorshift64*
@@ -2768,14 +2733,14 @@ struct ReporterWatcher:
 # Same as `resolve_list_index` plus real Scratch's "random"/"any" dropdown
 # values (`Cast.toListIndex`: a random position in `1..length`, or
 # `1..length+1` when inserting).
-def int resolve_list_index_rnd(ScratchValue idx_val, int len, bool allow_end, var mut Rng rng):
+def int resolve_list_index_rnd(ScratchValue idx_val, int len, bool allow_end):
     let is_random = match idx_val.clone():
         Str(s): s == "random" or s == "any"
         _: false
     if is_random:
         let span = if allow_end: len + 1 else: len
         if span > 0:
-            let pick = floor(rng.next_f64_01() * (span as float64)) as isize
+            let pick = floor(ecs.resource.rng.next_f64_01() * (span as float64)) as isize
             if pick >= span:
                 span - 1
             else:

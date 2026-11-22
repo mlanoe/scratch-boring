@@ -27,10 +27,10 @@
 # majority a headless test cares about testing), with a documented,
 # bounded give-up for one that genuinely never does (see that function's
 # own doc comment on its iteration cap).
-def run_script(var mut Vars vars, ReceiverScript script, ProcTable procs, var mut Lists lists, Broadcasts broadcasts, var mut Positions positions, KeyboardState keyboard, MouseState mouse, ScratchTimer timer, var mut Rng rng, var mut LooksStates looks, var mut LayerOrders layer_orders, TargetCostumes target_costumes, TargetCostumeDims costume_dims, var mut SoundQueue sound_queue, var mut SpeechBubbles speech_bubbles):
+def run_script(ReceiverScript script):
     var thread = spawn_thread(script)
     mut round = []
-    drive_thread_to_completion(thread, vars, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, layer_orders, target_costumes, costume_dims, sound_queue, speech_bubbles, round)
+    drive_thread_to_completion(thread, round)
     # Any *plain* (non-waiting) `broadcast` the script fired along the way
     # landed in `round` -- run each one to completion too, the same way
     # `BroadcastAndWait` would, so a headless caller sees every receiver's
@@ -55,7 +55,7 @@ def run_script(var mut Vars vars, ReceiverScript script, ProcTable procs, var mu
         mut next_round = []
         for pending_script in to_process:
             var receiver = spawn_thread(pending_script)
-            drive_thread_to_completion(receiver, vars, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, layer_orders, target_costumes, costume_dims, sound_queue, speech_bubbles, next_round)
+            drive_thread_to_completion(receiver, next_round)
         to_process = next_round
         safety += 1
 
@@ -108,13 +108,14 @@ def HeadlessResult run_and_build_headless_result(Sb3Project project, string path
     # `build_looks_states` correctly; only this headless family had
     # the gap.
     var looks = build_looks_states(project.clone())
-    let target_costumes = build_target_costumes(project.clone())
+    var target_costumes = build_target_costumes(project.clone())
     var layer_orders = build_layer_orders(project.clone())
     let costume_dims = build_target_costume_dims(path.clone(), project.clone())
     var sound_queue = SoundQueue(play_queue = [], stop_all_requested = false, volumes = build_sound_volume_table(project.clone()), pitches = {=}, pans = {=}, effects = {=}, rotation_styles = build_target_rotation_styles(project.clone()), sound_durations = build_target_sound_durations(project.clone()), instance_types = build_instance_types_table(project.clone()), next_clone_id = 0, clone_requests = [], despawn_requests = [], live_clone_count = 0, stop_all_threads_requested = false, stop_other_requests = [], touching_color_used = build_uses_touching_color(project.clone()), drive_depth = 0, reset_timer_requested = false, backdrop_switch_hats = build_backdrop_switch_hats(project.clone()), draggable = build_target_draggable(project.clone()), pen_states = {=}, pen_line_requests = [], pen_clear_requested = false, stamp_requests = [], scene_composite = blank_scene_composite_data())
     var speech_bubbles = SpeechBubbles(table = {=})
+    var ecs = EcsContext(vars = vars, proc_table = procs, lists = lists, broadcasts = broadcasts, positions = positions, keyboard_state = keyboard, mouse_state = mouse, scratch_timer = timer, rng = rng, looks_states = looks, layer_orders = layer_orders, target_costumes = target_costumes, target_costume_dims = costume_dims, sound_queue = sound_queue, speech_bubbles = speech_bubbles)
     for script in scripts:
-        run_script(vars, script, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, layer_orders, target_costumes, costume_dims, sound_queue, speech_bubbles)
+        run_script(script)
     HeadlessResult(vars = vars, lists = lists, positions = positions, looks = looks, sound_queue = sound_queue, speech_bubbles = speech_bubbles)
 
 # Loads a `.sb3`, links its first green-flag script and every custom block

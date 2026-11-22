@@ -41,64 +41,68 @@ use chrono.Timelike
 # stick across the whole script. Confirmed against a live `boring` bug
 # (dict `[key]` indexing + a `var` struct param cloning instead of
 # referencing, both fixed upstream) before relying on this.
-def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mut Lists lists, Broadcasts broadcasts, var mut Positions positions, KeyboardState keyboard, MouseState mouse, ScratchTimer timer, var mut Rng rng, var mut LooksStates looks, TargetCostumes target_costumes, TargetCostumeDims costume_dims, SoundQueue sound_queue):
+def ScratchValue eval(Block b, Frame frame):
     match b.kind:
         Literal(v): v
-        VarGet(id): vars.get(id, frame.target_id.clone())
+        VarGet(slot, is_local, id):
+            if !is_local:
+                ecs.resource.vars[slot]
+            else:
+                ecs.resource.vars.get_local(slot, frame.target_id.clone())
         ArgGet(name): frame.get(name)
         Add(l, r):
-            ScratchValue.Num(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().add_owned(eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num()))
+            ScratchValue.Num(eval(l, frame).to_num().add_owned(eval(r, frame).to_num()))
         Sub(l, r):
-            ScratchValue.Num(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().sub_owned(eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num()))
+            ScratchValue.Num(eval(l, frame).to_num().sub_owned(eval(r, frame).to_num()))
         Equals(l, r):
             # `loosely_equals`, not `.to_num().eq_owned(...)` -- the latter
             # coerces every non-numeric string to 0 first, making any two
             # non-numeric strings compare equal to each other (see
             # `loosely_equals`'s own doc comment for how that surfaced).
-            ScratchValue.Bool(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).loosely_equals(eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)))
+            ScratchValue.Bool(eval(l, frame).loosely_equals(eval(r, frame)))
         Gt(l, r):
-            ScratchValue.Bool(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).loosely_gt(eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)))
+            ScratchValue.Bool(eval(l, frame).loosely_gt(eval(r, frame)))
         Lt(l, r):
-            ScratchValue.Bool(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).loosely_lt(eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)))
+            ScratchValue.Bool(eval(l, frame).loosely_lt(eval(r, frame)))
         Mul(l, r):
-            ScratchValue.Num(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().mul_owned(eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num()))
+            ScratchValue.Num(eval(l, frame).to_num().mul_owned(eval(r, frame).to_num()))
         Div(l, r):
-            ScratchValue.Num(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().div_owned(eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num()))
+            ScratchValue.Num(eval(l, frame).to_num().div_owned(eval(r, frame).to_num()))
         Mod(l, r):
-            ScratchValue.Num(scratch_mod(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num(), eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num()))
+            ScratchValue.Num(scratch_mod(eval(l, frame).to_num(), eval(r, frame).to_num()))
         And(l, r):
             # Both sides eagerly evaluated (no short-circuit) -- matches
             # every other binary reporter here (`Add`/`Gt`/... all
             # unconditionally evaluate both operands too), and real Scratch
             # blocks have no side-effecting reporters for short-circuiting
             # to ever matter for anyway.
-            ScratchValue.Bool(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy() and eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy())
+            ScratchValue.Bool(eval(l, frame).truthy() and eval(r, frame).truthy())
         Or(l, r):
-            ScratchValue.Bool(eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy() or eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy())
+            ScratchValue.Bool(eval(l, frame).truthy() or eval(r, frame).truthy())
         Not(v):
-            ScratchValue.Bool(!eval(v, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy())
+            ScratchValue.Bool(!eval(v, frame).truthy())
         Join(l, r):
-            ScratchValue.Str("{eval(l, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}{eval(r, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}")
+            ScratchValue.Str("{eval(l, frame)}{eval(r, frame)}")
         LetterOf(idx_expr, str_expr):
-            let s = "{eval(str_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
+            let s = "{eval(str_expr, frame)}"
             # `Cast.toNumber(index) - 1`, then `str.charAt(index)`: out of range
             # (index < 0 or > length - 1) -> "", otherwise the fractional index is
             # truncated (`letter 1.5 of "abc"` is "a").
-            let fidx = eval(idx_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f64() - 1.0
+            let fidx = eval(idx_expr, frame).to_num().to_f64() - 1.0
             if fidx >= 0.0 and fidx <= ((s.length as float64) - 1.0):
                 let idx0 = floor(fidx) as isize
                 ScratchValue.Str(s[idx0..<(idx0 + 1)])
             else:
                 ScratchValue.Str("")
         StringLength(str_expr):
-            ScratchValue.Num(ScratchNumber.from_isize("{eval(str_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}".length))
+            ScratchValue.Num(ScratchNumber.from_isize("{eval(str_expr, frame)}".length))
         Contains(hay_expr, needle_expr):
             # Case-insensitive, matching real Scratch's own `operator_contains`.
-            let hay = "{eval(hay_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}".toLower()
-            let needle = "{eval(needle_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}".toLower()
+            let hay = "{eval(hay_expr, frame)}".toLower()
+            let needle = "{eval(needle_expr, frame)}".toLower()
             ScratchValue.Bool(hay.contains(needle.asRef()))
         MathOp(op, num_expr):
-            let n = eval(num_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f64()
+            let n = eval(num_expr, frame).to_num().to_f64()
             # Trig functions convert degrees<->radians at the boundary
             # (0.017453292 = pi/180, 57.29577951 = 180/pi) -- same literal-
             # constant convention `Position.move_dx`/`move_dy` already use,
@@ -149,56 +153,56 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
             # uniform *integer* in `[min, max]` inclusive (the `floor(r *
             # (range + 1)) + min` shape is what makes it inclusive of
             # `max`, not `[min, max)`).
-            let from_f = eval(from_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f64()
-            let to_f = eval(to_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f64()
+            let from_f = eval(from_expr, frame).to_num().to_f64()
+            let to_f = eval(to_expr, frame).to_num().to_f64()
             if from_f == to_f:
                 ScratchValue.Num(ScratchNumber.from_f64(from_f))
             else:
                 let min_v = if from_f < to_f: from_f else: to_f
                 let max_v = if from_f < to_f: to_f else: from_f
                 let use_float = (min_v % 1.0 != 0.0) or (max_v % 1.0 != 0.0)
-                let r = rng.next_f64_01()
+                let r = ecs.resource.rng.next_f64_01()
                 if use_float:
                     ScratchValue.Num(ScratchNumber.from_f64(r * (max_v - min_v) + min_v))
                 else:
                     ScratchValue.Num(ScratchNumber.from_f64(floor(r * ((max_v - min_v) + 1.0)) + min_v))
         ListItemAt(list_id, idx_expr):
-            let idx_val = eval(idx_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let len = lists.length(list_id.clone(), frame.target_id.clone())
-            let idx0 = resolve_list_index_rnd(idx_val, len, false, rng)
-            lists.item_at(list_id, frame.target_id.clone(), idx0)
+            let idx_val = eval(idx_expr, frame)
+            let len = ecs.resource.lists.length(list_id.clone(), frame.target_id.clone())
+            let idx0 = resolve_list_index_rnd(idx_val, len, false)
+            ecs.resource.lists.item_at(list_id, frame.target_id.clone(), idx0)
         ListItemNum(list_id, item_expr):
-            let item = eval(item_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            ScratchValue.Num(ScratchNumber.from_isize(lists.index_of(list_id, frame.target_id.clone(), item)))
+            let item = eval(item_expr, frame)
+            ScratchValue.Num(ScratchNumber.from_isize(ecs.resource.lists.index_of(list_id, frame.target_id.clone(), item)))
         ListLength(list_id):
-            ScratchValue.Num(ScratchNumber.from_isize(lists.length(list_id, frame.target_id.clone())))
+            ScratchValue.Num(ScratchNumber.from_isize(ecs.resource.lists.length(list_id, frame.target_id.clone())))
         ListContains(list_id, item_expr):
-            let item = eval(item_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let found = lists.has_item(list_id, frame.target_id.clone(), item)
+            let item = eval(item_expr, frame)
+            let found = ecs.resource.lists.has_item(list_id, frame.target_id.clone(), item)
             ScratchValue.Bool(found)
         XPosition:
-            ScratchValue.Num(ScratchNumber.from_f32(positions.get(frame.target_id.clone()).x))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.positions.get(frame.target_id.clone()).x))
         YPosition:
-            ScratchValue.Num(ScratchNumber.from_f32(positions.get(frame.target_id.clone()).y))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.positions.get(frame.target_id.clone()).y))
         Direction:
-            ScratchValue.Num(ScratchNumber.from_f32(positions.get(frame.target_id.clone()).direction))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.positions.get(frame.target_id.clone()).direction))
         KeyPressed(key_expr):
-            let key_option = "{eval(key_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-            ScratchValue.Bool(keyboard.is_pressed(key_option))
+            let key_option = "{eval(key_expr, frame)}"
+            ScratchValue.Bool(ecs.resource.keyboard_state.is_pressed(key_option))
         MouseX:
-            ScratchValue.Num(ScratchNumber.from_f32(mouse.x))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.mouse_state.x))
         MouseY:
-            ScratchValue.Num(ScratchNumber.from_f32(mouse.y))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.mouse_state.y))
         MouseDown:
-            ScratchValue.Bool(mouse.down)
+            ScratchValue.Bool(ecs.resource.mouse_state.down)
         Loudness:
             ScratchValue.Num(ScratchNumber.from_f32(current_loudness()))
         IsLoud:
             ScratchValue.Bool(current_loudness() > 10.0)
         Timer:
-            ScratchValue.Num(ScratchNumber.from_f32(timer.elapsed - timer.reset_base))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.scratch_timer.elapsed - ecs.resource.scratch_timer.reset_base))
         Answer:
-            ScratchValue.Str(vars.get_answer())
+            ScratchValue.Str(ecs.resource.vars.get_answer())
         CurrentDateTime(which):
             # Real local wall-clock time -- `chrono::Local::now()`, ported
             # from real scratch-vm's own `current()` (`Scratch3SensingBlocks`).
@@ -250,20 +254,20 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
             let now_ms = Local.now().timestamp_millis() as float64
             ScratchValue.Num(ScratchNumber.from_f64((now_ms - epoch_2000_utc_ms) / ms_per_day))
         SizePercent:
-            ScratchValue.Num(ScratchNumber.from_f32(looks.get(frame.target_id.clone()).size))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.looks_states.get(frame.target_id.clone()).size))
         Volume:
             # `SoundQueue.volumes` is genuinely per-instance already
             # (copied on clone creation) -- no origin resolution needed,
             # same reasoning `sensing_of`'s own "volume" property already
             # established (`SensingOf`'s own doc comment).
-            ScratchValue.Num(ScratchNumber.from_f32(sound_queue.get_volume(frame.target_id.clone())))
+            ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.sound_queue.get_volume(frame.target_id.clone())))
         Touching(what_expr):
             # Ported from real scratch-vm's own `touchingObject` dispatch
             # (`_mouse_`/`_edge_`/a sprite name) at the AABB level -- see
             # `Touching`'s own doc comment in `runtime.br`'s `BlockKind`
             # for the pixel-perfect-vs-AABB trade this makes.
             #
-            # `costume_dims.get` needs the calling instance's own *origin*
+            # `ecs.resource.target_costume_dims.get` needs the calling instance's own *origin*
             # name -- `TargetCostumeDims` (like `TargetCostumes`) stays
             # keyed by origin name only (`TargetCostumeDims.get`'s own doc
             # comment), so a live clone's own unique id would never match
@@ -279,17 +283,17 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
             # names a real origin sprite, never a live clone (same
             # established fact `sensing_of_object_menu`'s own doc comment
             # already relies on).
-            let what = "{eval(what_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
+            let what = "{eval(what_expr, frame)}"
             let self_id = frame.target_id.clone()
-            let self_pos = positions.get(self_id.clone())
-            let self_looks = looks.get(self_id.clone())
-            let self_origin = sound_queue.instance_type_of(self_id.clone())
-            let self_dim = costume_dims.get(self_origin, self_looks.costume_index)
+            let self_pos = ecs.resource.positions.get(self_id.clone())
+            let self_looks = ecs.resource.looks_states.get(self_id.clone())
+            let self_origin = ecs.resource.sound_queue.instance_type_of(self_id.clone())
+            let self_dim = ecs.resource.target_costume_dims.get(self_origin, self_looks.costume_index)
             let self_scale = self_looks.size / 100.0
             let self_hw = (self_dim.width * self_scale) / 2.0
             let self_hh = (self_dim.height * self_scale) / 2.0
             if what == "_mouse_":
-                ScratchValue.Bool(touching_point(self_pos.x, self_pos.y, self_hw, self_hh, mouse.x, mouse.y))
+                ScratchValue.Bool(touching_point(self_pos.x, self_pos.y, self_hw, self_hh, ecs.resource.mouse_state.x, ecs.resource.mouse_state.y))
             elif what == "_edge_":
                 ScratchValue.Bool(touching_stage_edge(self_pos.x, self_pos.y, self_hw, self_hh))
             else:
@@ -299,12 +303,12 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
                 # checked before ever looking at position/size.
                 var hit = false
                 if self_looks.visible:
-                    for other_id in instances_of(sound_queue.instance_types.clone(), what.clone()):
+                    for other_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), what.clone()):
                         if !hit and other_id != self_id:
-                            let other_looks = looks.get(other_id.clone())
+                            let other_looks = ecs.resource.looks_states.get(other_id.clone())
                             if other_looks.visible:
-                                let other_pos = positions.get(other_id.clone())
-                                let other_dim = costume_dims.get(what.clone(), other_looks.costume_index)
+                                let other_pos = ecs.resource.positions.get(other_id.clone())
+                                let other_dim = ecs.resource.target_costume_dims.get(what.clone(), other_looks.costume_index)
                                 let other_scale = other_looks.size / 100.0
                                 let other_hw = (other_dim.width * other_scale) / 2.0
                                 let other_hh = (other_dim.height * other_scale) / 2.0
@@ -320,16 +324,16 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
             # own pixel-comparison tolerance (`pen_colors_touch`,
             # `runtime.br`) rather than an exact match. A hidden sprite
             # never touches anything, same as `Touching` above.
-            let hex = "{eval(color_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
+            let hex = "{eval(color_expr, frame)}"
             let target_color = hex_to_pen_color(hex)
             let self_id = frame.target_id.clone()
-            let self_looks = looks.get(self_id.clone())
+            let self_looks = ecs.resource.looks_states.get(self_id.clone())
             if !self_looks.visible:
                 ScratchValue.Bool(false)
             else:
-                let self_pos = positions.get(self_id.clone())
-                let self_origin = sound_queue.instance_type_of(self_id.clone())
-                let self_dim = costume_dims.get(self_origin, self_looks.costume_index)
+                let self_pos = ecs.resource.positions.get(self_id.clone())
+                let self_origin = ecs.resource.sound_queue.instance_type_of(self_id.clone())
+                let self_dim = ecs.resource.target_costume_dims.get(self_origin, self_looks.costume_index)
                 let self_scale = self_looks.size / 100.0
                 let self_hw = (self_dim.width * self_scale) / 2.0
                 let self_hh = (self_dim.height * self_scale) / 2.0
@@ -337,7 +341,7 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
                 let max_x = floor(canvas_px(self_pos.x + self_hw)) as isize
                 let min_y = floor(canvas_py(self_pos.y + self_hh)) as isize
                 let max_y = floor(canvas_py(self_pos.y - self_hh)) as isize
-                ScratchValue.Bool(scan_scene_for_color(sound_queue, min_x, max_x, min_y, max_y, target_color))
+                ScratchValue.Bool(scan_scene_for_color( ecs.resource.sound_queue, min_x, max_x, min_y, max_y, target_color))
         DistanceTo(what_expr):
             # Ported from real scratch-vm's own `distanceTo`: the Stage
             # itself always reports `10000` (it has no position to measure
@@ -355,23 +359,23 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
             if self_id == "Stage":
                 ScratchValue.Num(ScratchNumber.from_f32(10000.0))
             else:
-                let what = "{eval(what_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-                let self_pos = positions.get(self_id)
-                let target_x = if what == "_mouse_": mouse.x else: positions.get(what.clone()).x
-                let target_y = if what == "_mouse_": mouse.y else: positions.get(what).y
+                let what = "{eval(what_expr, frame)}"
+                let self_pos = ecs.resource.positions.get(self_id)
+                let target_x = if what == "_mouse_": ecs.resource.mouse_state.x else: ecs.resource.positions.get(what.clone()).x
+                let target_y = if what == "_mouse_": ecs.resource.mouse_state.y else: ecs.resource.positions.get(what).y
                 let dx = self_pos.x - target_x
                 let dy = self_pos.y - target_y
                 let dist_sq = (dx * dx + dy * dy) as float64
                 let dist = sqrt(dist_sq) as float32
                 ScratchValue.Num(ScratchNumber.from_f32(dist))
         SensingOf(object_expr, property):
-            let object_name = "{eval(object_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
+            let object_name = "{eval(object_expr, frame)}"
             if object_name == "_stage_":
                 if property == "backdrop #":
-                    ScratchValue.Num(ScratchNumber.from_isize(looks.get("Stage").costume_index + 1))
+                    ScratchValue.Num(ScratchNumber.from_isize(ecs.resource.looks_states.get("Stage").costume_index + 1))
                 elif property == "backdrop name":
-                    let stage_names = target_costumes.get("Stage")
-                    let stage_idx = looks.get("Stage").costume_index
+                    let stage_names = ecs.resource.target_costumes.get("Stage")
+                    let stage_idx = ecs.resource.looks_states.get("Stage").costume_index
                     if stage_idx >= 0 and stage_idx < stage_names.length:
                         ScratchValue.Str(stage_names[stage_idx])
                     else:
@@ -384,41 +388,41 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
                     # now that `eval` has `SoundQueue` access (see
                     # `Touching`'s own doc comment for the round this
                     # landed in).
-                    ScratchValue.Num(ScratchNumber.from_f32(sound_queue.get_volume("Stage")))
+                    ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.sound_queue.get_volume("Stage")))
                 else:
                     # Not a Stage builtin -- real projects use PROPERTY to
                     # read a global variable by name here (see
                     # `BlockKind::SensingOf`'s own doc comment).
-                    let var_id = vars.id_for_name(property.clone(), "")
+                    let var_id = ecs.resource.vars.id_for_name(property.clone(), "")
                     if var_id == "":
                         ScratchValue.Str("")
                     else:
-                        vars.get(var_id, frame.target_id.clone())
+                        ecs.resource.vars.get(var_id, frame.target_id.clone())
             else:
                 if property == "x position":
-                    ScratchValue.Num(ScratchNumber.from_f32(positions.get(object_name).x))
+                    ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.positions.get(object_name).x))
                 elif property == "y position":
-                    ScratchValue.Num(ScratchNumber.from_f32(positions.get(object_name).y))
+                    ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.positions.get(object_name).y))
                 elif property == "direction":
-                    ScratchValue.Num(ScratchNumber.from_f32(positions.get(object_name).direction))
+                    ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.positions.get(object_name).direction))
                 elif property == "costume #":
-                    ScratchValue.Num(ScratchNumber.from_isize(looks.get(object_name).costume_index + 1))
+                    ScratchValue.Num(ScratchNumber.from_isize(ecs.resource.looks_states.get(object_name).costume_index + 1))
                 elif property == "costume name":
-                    let sprite_names = target_costumes.get(object_name.clone())
-                    let sprite_idx = looks.get(object_name).costume_index
+                    let sprite_names = ecs.resource.target_costumes.get(object_name.clone())
+                    let sprite_idx = ecs.resource.looks_states.get(object_name).costume_index
                     if sprite_idx >= 0 and sprite_idx < sprite_names.length:
                         ScratchValue.Str(sprite_names[sprite_idx])
                     else:
                         ScratchValue.Str("")
                 elif property == "size":
-                    ScratchValue.Num(ScratchNumber.from_f32(looks.get(object_name).size))
+                    ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.looks_states.get(object_name).size))
                 elif property == "volume":
                     # Same fix as the Stage branch's own "volume" case
                     # above -- `object_name` is always a real origin
                     # sprite name here (never a live clone), and `SoundQueue.
                     # volumes` is genuinely per-instance, so this needs no
                     # extra resolution either.
-                    ScratchValue.Num(ScratchNumber.from_f32(sound_queue.get_volume(object_name.clone())))
+                    ScratchValue.Num(ScratchNumber.from_f32(ecs.resource.sound_queue.get_volume(object_name.clone())))
                 else:
                     # Not a sprite builtin -- real Scratch's own "of"
                     # dropdown also lists every variable visible to that
@@ -430,21 +434,21 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
                     # names a live clone), so it's also the exact right
                     # `calling_instance_id` for `get` below: an origin's
                     # own instance id is its own name.
-                    let var_id = vars.id_for_name(property.clone(), object_name.clone())
+                    let var_id = ecs.resource.vars.id_for_name(property.clone(), object_name.clone())
                     if var_id == "":
                         ScratchValue.Str("")
                     else:
-                        vars.get(var_id, object_name)
+                        ecs.resource.vars.get(var_id, object_name)
         CostumeNumberName(which):
-            let idx = looks.get(frame.target_id.clone()).costume_index
+            let idx = ecs.resource.looks_states.get(frame.target_id.clone()).costume_index
             if which == "name":
                 # `TargetCostumes` stays keyed by origin name only -- same
-                # fix as `Touching`'s own `costume_dims.get` just above
+                # fix as `Touching`'s own `ecs.resource.target_costume_dims.get` just above
                 # (see that case's own doc comment). "number" needs no
                 # such resolution: `costume_index` is genuinely
                 # per-instance already.
-                let origin = sound_queue.instance_type_of(frame.target_id.clone())
-                let names = target_costumes.get(origin)
+                let origin = ecs.resource.sound_queue.instance_type_of(frame.target_id.clone())
+                let names = ecs.resource.target_costumes.get(origin)
                 if idx >= 0 and idx < names.length:
                     ScratchValue.Str(names[idx])
                 else:
@@ -452,9 +456,9 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
             else:
                 ScratchValue.Num(ScratchNumber.from_isize(idx + 1))
         BackdropNumberName(which):
-            let idx = looks.get("Stage").costume_index
+            let idx = ecs.resource.looks_states.get("Stage").costume_index
             if which == "name":
-                let names = target_costumes.get("Stage")
+                let names = ecs.resource.target_costumes.get("Stage")
                 if idx >= 0 and idx < names.length:
                     ScratchValue.Str(names[idx])
                 else:
@@ -474,29 +478,32 @@ def ScratchValue eval(Block b, var mut Vars vars, Frame frame, ProcTable procs, 
 # call it's reached from (none of them can span a tick boundary), exactly
 # like the whole of the old, pre-scheduler `exec` did -- only `step_thread`
 # itself (below) needs to know about pausing.
-def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mut Lists lists, Broadcasts broadcasts, var mut Positions positions, KeyboardState keyboard, MouseState mouse, ScratchTimer timer, var mut Rng rng, var mut LooksStates looks, var mut LayerOrders layer_orders, TargetCostumes target_costumes, TargetCostumeDims costume_dims, var mut SoundQueue sound_queue, var mut SpeechBubbles speech_bubbles, mut [ReceiverScript] spawned):
+def exec_simple(Block b, Frame frame, mut [ReceiverScript] spawned):
     match b.kind:
-        SetVar(id, expr):
-            # Compute the value into a local *before* calling `vars.set` --
-            # `vars.set(id, eval(expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue))` would need
-            # two overlapping `&mut vars` borrows alive at once (one for the
-            # argument evaluation, one for the method receiver), which
-            # Rust's borrow checker rejects (E0499).
-            let v = eval(expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            vars.set(id, frame.target_id.clone(), v)
-        ChangeVar(id, delta_expr):
-            let delta = eval(delta_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let current = vars.get(id.clone(), frame.target_id.clone())
-            let updated = ScratchValue.Num(current.to_num().add_owned(delta.to_num()))
-            vars.set(id, frame.target_id.clone(), updated)
+        SetVar(slot, is_local, id, expr):
+            let v = eval(expr, frame)
+            if !is_local:
+                ecs.resource.vars[slot] = v
+            else:
+                ecs.resource.vars.set_local(slot, frame.target_id.clone(), v)
+        ChangeVar(slot, is_local, id, delta_expr):
+            let delta = eval(delta_expr, frame)
+            if !is_local:
+                let current = ecs.resource.vars[slot]
+                let updated = ScratchValue.Num(current.to_num().add_owned(delta.to_num()))
+                ecs.resource.vars[slot] = updated
+            else:
+                let current = ecs.resource.vars.get_local(slot, frame.target_id.clone())
+                let updated = ScratchValue.Num(current.to_num().add_owned(delta.to_num()))
+                ecs.resource.vars.set_local(slot, frame.target_id.clone(), updated)
         ShowVariable(id):
-            vars.set_watcher_visible(id, true)
+            ecs.resource.vars.set_watcher_visible(id, true)
         HideVariable(id):
-            vars.set_watcher_visible(id, false)
+            ecs.resource.vars.set_watcher_visible(id, false)
         ShowList(id):
-            lists.set_watcher_visible(id, true)
+            ecs.resource.lists.set_watcher_visible(id, true)
         HideList(id):
-            lists.set_watcher_visible(id, false)
+            ecs.resource.lists.set_watcher_visible(id, false)
         Broadcast(msg_expr):
             # Fire-and-forget, matching real Scratch exactly: every
             # matching receiver becomes a brand-new `Thread` (via
@@ -511,9 +518,9 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # of that origin (`instances_of`, `runtime.br`), not just the
             # origin itself, so a live clone responds to a broadcast its
             # own origin listens for too, matching real Scratch.
-            let msg_val = eval(msg_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            for script in broadcasts.get("{msg_val}"):
-                for instance_id in instances_of(sound_queue.instance_types.clone(), script.target_id.clone()):
+            let msg_val = eval(msg_expr, frame)
+            for script in ecs.resource.broadcasts.get("{msg_val}"):
+                for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), script.target_id.clone()):
                     spawned.push(ReceiverScript(target_id = instance_id, body = script.body.clone()))
         BroadcastAndWait(msg_expr):
             # Unlike `Broadcast`, this one actually has to wait -- so
@@ -535,61 +542,61 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # exist at all. Same per-instance fanout as plain `Broadcast`
             # above -- every live clone of a matching receiver's origin
             # gets its own driven-to-completion thread too.
-            let msg_val = eval(msg_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            for script in broadcasts.get("{msg_val}"):
-                for instance_id in instances_of(sound_queue.instance_types.clone(), script.target_id.clone()):
+            let msg_val = eval(msg_expr, frame)
+            for script in ecs.resource.broadcasts.get("{msg_val}"):
+                for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), script.target_id.clone()):
                     let receiver_script = ReceiverScript(target_id = instance_id, body = script.body.clone())
                     var receiver = spawn_thread(receiver_script)
-                    drive_thread_to_completion(receiver, vars, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, layer_orders, target_costumes, costume_dims, sound_queue, speech_bubbles, spawned)
+                    drive_thread_to_completion(receiver, spawned)
         ListAdd(list_id, item_expr):
-            let item = eval(item_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            lists.add(list_id, frame.target_id.clone(), item)
+            let item = eval(item_expr, frame)
+            ecs.resource.lists.add(list_id, frame.target_id.clone(), item)
         ListDeleteAt(list_id, idx_expr):
-            let idx_val = eval(idx_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
+            let idx_val = eval(idx_expr, frame)
             let delete_all = match idx_val.clone():
                 Str(s): s == "all"
                 _: false
             if delete_all:
-                lists.delete_all(list_id, frame.target_id.clone())
+                ecs.resource.lists.delete_all(list_id, frame.target_id.clone())
             else:
-                let len = lists.length(list_id.clone(), frame.target_id.clone())
-                let idx0 = resolve_list_index_rnd(idx_val, len, false, rng)
-                lists.delete_at(list_id, frame.target_id.clone(), idx0)
+                let len = ecs.resource.lists.length(list_id.clone(), frame.target_id.clone())
+                let idx0 = resolve_list_index_rnd(idx_val, len, false)
+                ecs.resource.lists.delete_at(list_id, frame.target_id.clone(), idx0)
         ListDeleteAll(list_id):
-            lists.delete_all(list_id, frame.target_id.clone())
+            ecs.resource.lists.delete_all(list_id, frame.target_id.clone())
         ListInsertAt(list_id, idx_expr, item_expr):
-            let idx_val = eval(idx_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let item = eval(item_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let len = lists.length(list_id.clone(), frame.target_id.clone())
-            let idx0 = resolve_list_index_rnd(idx_val, len, true, rng)
-            lists.insert_at(list_id, frame.target_id.clone(), idx0, item)
+            let idx_val = eval(idx_expr, frame)
+            let item = eval(item_expr, frame)
+            let len = ecs.resource.lists.length(list_id.clone(), frame.target_id.clone())
+            let idx0 = resolve_list_index_rnd(idx_val, len, true)
+            ecs.resource.lists.insert_at(list_id, frame.target_id.clone(), idx0, item)
         ListReplaceAt(list_id, idx_expr, item_expr):
-            let idx_val = eval(idx_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let item = eval(item_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let len = lists.length(list_id.clone(), frame.target_id.clone())
-            let idx0 = resolve_list_index_rnd(idx_val, len, false, rng)
-            lists.replace_at(list_id, frame.target_id.clone(), idx0, item)
+            let idx_val = eval(idx_expr, frame)
+            let item = eval(item_expr, frame)
+            let len = ecs.resource.lists.length(list_id.clone(), frame.target_id.clone())
+            let idx0 = resolve_list_index_rnd(idx_val, len, false)
+            ecs.resource.lists.replace_at(list_id, frame.target_id.clone(), idx0, item)
         MoveSteps(steps_expr):
-            let steps = eval(steps_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            move_position(positions, sound_queue, frame.target_id.clone(), Position(x = p.x + p.move_dx(steps), y = p.y + p.move_dy(steps), direction = p.direction))
+            let steps = eval(steps_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            move_position(frame.target_id.clone(), Position(x = p.x + p.move_dx(steps), y = p.y + p.move_dy(steps), direction = p.direction))
         TurnRight(deg_expr):
-            let delta = eval(deg_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(p.direction + delta)))
+            let delta = eval(deg_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            ecs.resource.positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(p.direction + delta)))
         TurnLeft(deg_expr):
-            let delta = eval(deg_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(p.direction - delta)))
+            let delta = eval(deg_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            ecs.resource.positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(p.direction - delta)))
         PointInDirection(dir_expr):
-            let dir = eval(dir_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(dir)))
+            let dir = eval(dir_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            ecs.resource.positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(dir)))
         GotoXY(x_expr, y_expr):
-            let x = eval(x_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let y = eval(y_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            move_position(positions, sound_queue, frame.target_id.clone(), Position(x = x, y = y, direction = p.direction))
+            let x = eval(x_expr, frame).to_num().to_f32()
+            let y = eval(y_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            move_position(frame.target_id.clone(), Position(x = x, y = y, direction = p.direction))
         GoTo(to_expr):
             # Ported from real scratch-vm's own `gotoObject`: "_mouse_"
             # goes to the current mouse position, "_random_" to a
@@ -604,19 +611,19 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # exist" check on `Positions` and a malformed/nonexistent
             # sprite reference never appears in a well-formed project's
             # own dropdown-authored blocks anyway.
-            let to = "{eval(to_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-            let p = positions.get(frame.target_id.clone())
+            let to = "{eval(to_expr, frame)}"
+            let p = ecs.resource.positions.get(frame.target_id.clone())
             if to == "_mouse_":
-                move_position(positions, sound_queue, frame.target_id.clone(), Position(x = mouse.x, y = mouse.y, direction = p.direction))
+                move_position(frame.target_id.clone(), Position(x = ecs.resource.mouse_state.x, y = ecs.resource.mouse_state.y, direction = p.direction))
             elif to == "_random_":
-                let rx = rng.next_f64_01()
-                let ry = rng.next_f64_01()
+                let rx = ecs.resource.rng.next_f64_01()
+                let ry = ecs.resource.rng.next_f64_01()
                 let nx = floor(480.0 * (rx - 0.5) + 0.5)
                 let ny = floor(360.0 * (ry - 0.5) + 0.5)
-                move_position(positions, sound_queue, frame.target_id.clone(), Position(x = nx as float32, y = ny as float32, direction = p.direction))
+                move_position(frame.target_id.clone(), Position(x = nx as float32, y = ny as float32, direction = p.direction))
             else:
-                let other = positions.get(to.clone())
-                move_position(positions, sound_queue, frame.target_id.clone(), Position(x = other.x, y = other.y, direction = p.direction))
+                let other = ecs.resource.positions.get(to.clone())
+                move_position(frame.target_id.clone(), Position(x = other.x, y = other.y, direction = p.direction))
         PointTowards(towards_expr):
             # Ported from real scratch-vm's own `pointTowards`. "_random_"
             # means a genuinely random *direction* here (unlike `GoTo`'s
@@ -633,19 +640,19 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # explicit special case in scratch-vm too -- direction `90`,
             # not `atan2(0, 0)`'s own (technically valid, but meaningless
             # here) `0`.
-            let towards = "{eval(towards_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-            let p = positions.get(frame.target_id.clone())
+            let towards = "{eval(towards_expr, frame)}"
+            let p = ecs.resource.positions.get(frame.target_id.clone())
             if towards == "_random_":
-                let r = rng.next_f64_01()
+                let r = ecs.resource.rng.next_f64_01()
                 let new_dir = floor(360.0 * r + 0.5) - 180.0
-                positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(new_dir as float32)))
+                ecs.resource.positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(new_dir as float32)))
             else:
-                let target_x = if towards == "_mouse_": mouse.x else: positions.get(towards.clone()).x
-                let target_y = if towards == "_mouse_": mouse.y else: positions.get(towards).y
+                let target_x = if towards == "_mouse_": ecs.resource.mouse_state.x else: ecs.resource.positions.get(towards.clone()).x
+                let target_y = if towards == "_mouse_": ecs.resource.mouse_state.y else: ecs.resource.positions.get(towards).y
                 let dx = target_x - p.x
                 let dy = target_y - p.y
                 let new_dir = if dx == 0.0 and dy == 0.0: 90.0 else: (atan2(dx as float64, dy as float64) * 57.29577951) as float32
-                positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(new_dir)))
+                ecs.resource.positions.set(frame.target_id.clone(), Position(x = p.x, y = p.y, direction = normalize_direction(new_dir)))
         IfOnEdgeBounce:
             # Ported from real scratch-vm's own `ifOnEdgeBounce`
             # (`Scratch3MotionBlocks`) -- exact algorithm, not guessed:
@@ -663,10 +670,10 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # DOES have `SoundQueue` in scope, so the origin-resolution
             # fix `SwitchCostumeTo`/`NextCostume` needed (their own doc
             # comments) is applied here from the start, not a known gap.
-            let p = positions.get(frame.target_id.clone())
-            let s = looks.get(frame.target_id.clone())
-            let origin_name = sound_queue.instance_type_of(frame.target_id.clone())
-            let dim = costume_dims.get(origin_name, s.costume_index)
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            let s = ecs.resource.looks_states.get(frame.target_id.clone())
+            let origin_name = ecs.resource.sound_queue.instance_type_of(frame.target_id.clone())
+            let dim = ecs.resource.target_costume_dims.get(origin_name, s.costume_index)
             let scale = s.size / 100.0
             let hw = (dim.width * scale) / 2.0
             let hh = (dim.height * scale) / 2.0
@@ -730,7 +737,7 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
                     fence_dy += 180.0 - top
                 if bottom < -180.0:
                     fence_dy += (0.0 - 180.0) - bottom
-                move_position(positions, sound_queue, frame.target_id.clone(), Position(x = p.x + fence_dx, y = p.y + fence_dy, direction = new_dir))
+                move_position(frame.target_id.clone(), Position(x = p.x + fence_dx, y = p.y + fence_dy, direction = new_dir))
         SetRotationStyle(style):
             # Real scratch-vm's own `RenderedTarget.setRotationStyle`
             # silently ignores anything other than these three exact
@@ -740,26 +747,26 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # Scratch, not a silently-invalid state this project's own
             # rendering would have to guess how to handle.
             if style == "all around" or style == "left-right" or style == "don't rotate":
-                sound_queue.set_rotation_style(frame.target_id.clone(), style)
+                ecs.resource.sound_queue.set_rotation_style(frame.target_id.clone(), style)
         ChangeXBy(dx_expr):
-            let dx = eval(dx_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            move_position(positions, sound_queue, frame.target_id.clone(), Position(x = p.x + dx, y = p.y, direction = p.direction))
+            let dx = eval(dx_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            move_position(frame.target_id.clone(), Position(x = p.x + dx, y = p.y, direction = p.direction))
         SetX(x_expr):
-            let x = eval(x_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            move_position(positions, sound_queue, frame.target_id.clone(), Position(x = x, y = p.y, direction = p.direction))
+            let x = eval(x_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            move_position(frame.target_id.clone(), Position(x = x, y = p.y, direction = p.direction))
         ChangeYBy(dy_expr):
-            let dy = eval(dy_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            move_position(positions, sound_queue, frame.target_id.clone(), Position(x = p.x, y = p.y + dy, direction = p.direction))
+            let dy = eval(dy_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            move_position(frame.target_id.clone(), Position(x = p.x, y = p.y + dy, direction = p.direction))
         SetY(y_expr):
-            let y = eval(y_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let p = positions.get(frame.target_id.clone())
-            move_position(positions, sound_queue, frame.target_id.clone(), Position(x = p.x, y = y, direction = p.direction))
+            let y = eval(y_expr, frame).to_num().to_f32()
+            let p = ecs.resource.positions.get(frame.target_id.clone())
+            move_position(frame.target_id.clone(), Position(x = p.x, y = y, direction = p.direction))
         PlaySound(sound_expr):
-            let sound_name = "{eval(sound_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-            let volume = sound_queue.get_volume(frame.target_id.clone())
+            let sound_name = "{eval(sound_expr, frame)}"
+            let volume = ecs.resource.sound_queue.get_volume(frame.target_id.clone())
             # Sound assets are Type-level (a clone shares its origin's own
             # sound list, never has its own) -- resolve `frame.target_id`
             # (which may be a clone's own synthesized id) to the *origin*
@@ -768,78 +775,78 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # lookup finds the right sprite's assets. Volume stays keyed by
             # the real instance id (`get_volume` above, untouched) -- each
             # clone can have its own independent volume.
-            let origin_name = sound_queue.instance_type_of(frame.target_id.clone())
-            let pitch = sound_queue.get_pitch(frame.target_id.clone())
-            let pan = sound_queue.get_pan(frame.target_id.clone())
-            sound_queue.play_queue.push(SoundRequest(target_id = origin_name, sound_name = sound_name, volume = volume, pitch = pitch, pan = pan))
+            let origin_name = ecs.resource.sound_queue.instance_type_of(frame.target_id.clone())
+            let pitch = ecs.resource.sound_queue.get_pitch(frame.target_id.clone())
+            let pan = ecs.resource.sound_queue.get_pan(frame.target_id.clone())
+            ecs.resource.sound_queue.play_queue.push(SoundRequest(target_id = origin_name, sound_name = sound_name, volume = volume, pitch = pitch, pan = pan))
         StopAllSounds:
-            sound_queue.stop_all_requested = true
+            ecs.resource.sound_queue.stop_all_requested = true
         SetDragMode(is_draggable):
-            sound_queue.set_draggable(frame.target_id.clone(), is_draggable)
+            ecs.resource.sound_queue.set_draggable(frame.target_id.clone(), is_draggable)
         PenClear:
-            sound_queue.pen_clear_requested = true
+            ecs.resource.sound_queue.pen_clear_requested = true
         PenDown:
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
             if !current.down:
-                sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = true, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = current.diameter, shade = current.shade))
+                ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = true, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = current.diameter, shade = current.shade))
             # Real Scratch's own `penDown` (`Scratch3PenBlocks.penDown`)
             # draws an immediate dot every time it runs, not just on the
             # down-transition -- confirmed against source (`penPoint`
             # called unconditionally). A `PenLineRequest` with equal
             # `from`/`to` degenerates into exactly a dot, no special case
             # needed in `draw_pen_marks` (`pen.br`) itself.
-            let pos = positions.get(frame.target_id.clone())
+            let pos = ecs.resource.positions.get(frame.target_id.clone())
             let color = pen_color_of(current)
-            sound_queue.pen_line_requests.push(PenLineRequest(from_x = pos.x, from_y = pos.y, to_x = pos.x, to_y = pos.y, color = color, diameter = current.diameter))
+            ecs.resource.sound_queue.pen_line_requests.push(PenLineRequest(from_x = pos.x, from_y = pos.y, to_x = pos.x, to_y = pos.y, color = color, diameter = current.diameter))
         PenUp:
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = false, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = current.diameter, shade = current.shade))
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = false, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = current.diameter, shade = current.shade))
         SetPenColorToColor(color_expr):
-            let hex = "{eval(color_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), pen_state_from_hex_color(hex, current))
+            let hex = "{eval(color_expr, frame)}"
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), pen_state_from_hex_color(hex, current))
         ChangePenColorParamBy(param, value_expr):
-            let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), apply_pen_color_param(param, v, current, true))
+            let v = eval(value_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), apply_pen_color_param(param, v, current, true))
         SetPenColorParamTo(param, value_expr):
-            let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), apply_pen_color_param(param, v, current, false))
+            let v = eval(value_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), apply_pen_color_param(param, v, current, false))
         ChangePenSizeBy(size_expr):
-            let v = eval(size_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = current.down, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = clamp_pen_size(current.diameter + v), shade = current.shade))
+            let v = eval(size_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = current.down, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = clamp_pen_size(current.diameter + v), shade = current.shade))
         SetPenSizeTo(size_expr):
-            let v = eval(size_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = current.down, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = clamp_pen_size(v), shade = current.shade))
+            let v = eval(size_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), PenState(down = current.down, hue = current.hue, saturation = current.saturation, brightness = current.brightness, transparency = current.transparency, diameter = clamp_pen_size(v), shade = current.shade))
         SetPenHueToNumber(hue_expr):
-            let hue_value = eval(hue_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), set_pen_hue_to_number(current, hue_value))
+            let hue_value = eval(hue_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), set_pen_hue_to_number(current, hue_value))
         ChangePenHueBy(hue_expr):
-            let hue_change = eval(hue_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), change_pen_hue_by(current, hue_change))
+            let hue_change = eval(hue_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), change_pen_hue_by(current, hue_change))
         SetPenShadeToNumber(shade_expr):
-            let shade_value = eval(shade_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), set_pen_shade_to_number(current, shade_value))
+            let shade_value = eval(shade_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), set_pen_shade_to_number(current, shade_value))
         ChangePenShadeBy(shade_expr):
-            let shade_change = eval(shade_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_pen_state(frame.target_id.clone())
-            sound_queue.set_pen_state(frame.target_id.clone(), change_pen_shade_by(current, shade_change))
+            let shade_change = eval(shade_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_pen_state(frame.target_id.clone())
+            ecs.resource.sound_queue.set_pen_state(frame.target_id.clone(), change_pen_shade_by(current, shade_change))
         Stamp:
             # Every field snapshotted right here, immediately -- see
             # `StampRequest`'s own doc comment (`runtime.br`) for why
             # deferring any of this to drain time (the original design)
             # was a real bug, the same class `move_position`'s own doc
             # comment already documents for pen lines.
-            let pos = positions.get(frame.target_id.clone())
-            let style = sound_queue.get_rotation_style(frame.target_id.clone())
-            let s = looks.get(frame.target_id.clone())
-            sound_queue.stamp_requests.push(StampRequest(target_id = frame.target_id.clone(), x = pos.x, y = pos.y, direction = pos.direction, rotation_style = style, ghost = s.ghost, costume_index = s.costume_index, size = s.size, fx_color = sound_queue.get_effect(frame.target_id.clone(), "color"), fx_fisheye = sound_queue.get_effect(frame.target_id.clone(), "fisheye"), fx_whirl = sound_queue.get_effect(frame.target_id.clone(), "whirl"), fx_pixelate = sound_queue.get_effect(frame.target_id.clone(), "pixelate"), fx_mosaic = sound_queue.get_effect(frame.target_id.clone(), "mosaic"), fx_brightness = sound_queue.get_effect(frame.target_id.clone(), "brightness")))
+            let pos = ecs.resource.positions.get(frame.target_id.clone())
+            let style = ecs.resource.sound_queue.get_rotation_style(frame.target_id.clone())
+            let s = ecs.resource.looks_states.get(frame.target_id.clone())
+            ecs.resource.sound_queue.stamp_requests.push(StampRequest(target_id = frame.target_id.clone(), x = pos.x, y = pos.y, direction = pos.direction, rotation_style = style, ghost = s.ghost, costume_index = s.costume_index, size = s.size, fx_color = ecs.resource.sound_queue.get_effect(frame.target_id.clone(), "color"), fx_fisheye = ecs.resource.sound_queue.get_effect(frame.target_id.clone(), "fisheye"), fx_whirl = ecs.resource.sound_queue.get_effect(frame.target_id.clone(), "whirl"), fx_pixelate = ecs.resource.sound_queue.get_effect(frame.target_id.clone(), "pixelate"), fx_mosaic = ecs.resource.sound_queue.get_effect(frame.target_id.clone(), "mosaic"), fx_brightness = ecs.resource.sound_queue.get_effect(frame.target_id.clone(), "brightness")))
         ResetTimer:
             # Ported from real scratch-vm's own `resetProjectTimer` --
             # sets the timer straight back to `0.0`. `exec_simple` has no
@@ -854,59 +861,59 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # Folded onto `SoundQueue` (already threaded here) rather
             # than a new resource, for the same "no free 17th param on
             # `run_pending_threads`" reason every other fold-in there is.
-            sound_queue.reset_timer_requested = true
+            ecs.resource.sound_queue.reset_timer_requested = true
         SetVolumeTo(volume_expr):
-            let v = eval(volume_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            sound_queue.set_volume(frame.target_id.clone(), clamp_volume(v))
+            let v = eval(volume_expr, frame).to_num().to_f32()
+            ecs.resource.sound_queue.set_volume(frame.target_id.clone(), clamp_volume(v))
         ChangeVolumeBy(volume_expr):
-            let v = eval(volume_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let current = sound_queue.get_volume(frame.target_id.clone())
-            sound_queue.set_volume(frame.target_id.clone(), clamp_volume(current + v))
+            let v = eval(volume_expr, frame).to_num().to_f32()
+            let current = ecs.resource.sound_queue.get_volume(frame.target_id.clone())
+            ecs.resource.sound_queue.set_volume(frame.target_id.clone(), clamp_volume(current + v))
         SetSoundEffectTo(effect, value_expr):
             # `PITCH` and, now, `PAN` are both rendered -- see `SoundQueue.
             # pans`' own doc comment for the real Bevy spatial-audio
             # mapping `play_queued_sounds` applies.
             if effect == "PITCH":
-                let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                sound_queue.set_pitch(frame.target_id.clone(), clamp_pitch(v))
+                let v = eval(value_expr, frame).to_num().to_f32()
+                ecs.resource.sound_queue.set_pitch(frame.target_id.clone(), clamp_pitch(v))
             elif effect == "PAN":
-                let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                sound_queue.set_pan(frame.target_id.clone(), clamp_pan(v))
+                let v = eval(value_expr, frame).to_num().to_f32()
+                ecs.resource.sound_queue.set_pan(frame.target_id.clone(), clamp_pan(v))
         ChangeSoundEffectBy(effect, value_expr):
             if effect == "PITCH":
-                let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                let current = sound_queue.get_pitch(frame.target_id.clone())
-                sound_queue.set_pitch(frame.target_id.clone(), clamp_pitch(current + v))
+                let v = eval(value_expr, frame).to_num().to_f32()
+                let current = ecs.resource.sound_queue.get_pitch(frame.target_id.clone())
+                ecs.resource.sound_queue.set_pitch(frame.target_id.clone(), clamp_pitch(current + v))
             elif effect == "PAN":
-                let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                let current = sound_queue.get_pan(frame.target_id.clone())
-                sound_queue.set_pan(frame.target_id.clone(), clamp_pan(current + v))
+                let v = eval(value_expr, frame).to_num().to_f32()
+                let current = ecs.resource.sound_queue.get_pan(frame.target_id.clone())
+                ecs.resource.sound_queue.set_pan(frame.target_id.clone(), clamp_pan(current + v))
         ClearSoundEffects:
             # Real Scratch's own semantics: resets *every* effect.
-            sound_queue.set_pitch(frame.target_id.clone(), 0.0)
-            sound_queue.set_pan(frame.target_id.clone(), 0.0)
+            ecs.resource.sound_queue.set_pitch(frame.target_id.clone(), 0.0)
+            ecs.resource.sound_queue.set_pan(frame.target_id.clone(), 0.0)
         Say(msg_expr):
-            let msg = "{eval(msg_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-            speech_bubbles.set(frame.target_id.clone(), SpeechBubble(text = msg, is_thought = false))
+            let msg = "{eval(msg_expr, frame)}"
+            ecs.resource.speech_bubbles.set(frame.target_id.clone(), SpeechBubble(text = msg, is_thought = false))
         Think(msg_expr):
-            let msg = "{eval(msg_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-            speech_bubbles.set(frame.target_id.clone(), SpeechBubble(text = msg, is_thought = true))
+            let msg = "{eval(msg_expr, frame)}"
+            ecs.resource.speech_bubbles.set(frame.target_id.clone(), SpeechBubble(text = msg, is_thought = true))
         Show:
-            let s = looks.get(frame.target_id.clone())
-            looks.set(frame.target_id.clone(), LooksState(visible = true, size = s.size, costume_index = s.costume_index, ghost = s.ghost))
+            let s = ecs.resource.looks_states.get(frame.target_id.clone())
+            ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = true, size = s.size, costume_index = s.costume_index, ghost = s.ghost))
         Hide:
-            let s = looks.get(frame.target_id.clone())
-            looks.set(frame.target_id.clone(), LooksState(visible = false, size = s.size, costume_index = s.costume_index, ghost = s.ghost))
+            let s = ecs.resource.looks_states.get(frame.target_id.clone())
+            ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = false, size = s.size, costume_index = s.costume_index, ghost = s.ghost))
         SetSizeTo(percent_expr):
-            let percent = eval(percent_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let s = looks.get(frame.target_id.clone())
-            looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = percent, costume_index = s.costume_index, ghost = s.ghost))
+            let percent = eval(percent_expr, frame).to_num().to_f32()
+            let s = ecs.resource.looks_states.get(frame.target_id.clone())
+            ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = percent, costume_index = s.costume_index, ghost = s.ghost))
         ChangeSizeBy(delta_expr):
-            let delta = eval(delta_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-            let s = looks.get(frame.target_id.clone())
-            looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size + delta, costume_index = s.costume_index, ghost = s.ghost))
+            let delta = eval(delta_expr, frame).to_num().to_f32()
+            let s = ecs.resource.looks_states.get(frame.target_id.clone())
+            ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size + delta, costume_index = s.costume_index, ghost = s.ghost))
         SwitchCostumeTo(costume_expr):
-            let val = eval(costume_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
+            let val = eval(costume_expr, frame)
             # `TargetCostumes` stays keyed by *origin* name only (a clone
             # shares its origin's own costume list, never has its own --
             # `SoundQueue.instance_types`' own doc comment) -- resolve
@@ -914,10 +921,10 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # own unique id when this runs from a clone's script) through
             # `instance_type_of` first, same established pattern
             # `PlaySound`'s own lookup already uses. `LooksState` itself
-            # (`looks.get`/`.set` below) stays keyed by the real calling
+            # (`ecs.resource.looks_states.get`/`.set` below) stays keyed by the real calling
             # instance id throughout -- costume_index IS per-instance.
-            let origin_name = sound_queue.instance_type_of(frame.target_id.clone())
-            let names = target_costumes.get(origin_name.clone())
+            let origin_name = ecs.resource.sound_queue.instance_type_of(frame.target_id.clone())
+            let names = ecs.resource.target_costumes.get(origin_name.clone())
             let count = names.length
             if count > 0:
                 let name_str = "{val}"
@@ -927,10 +934,10 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
                 # its two special strings, and only after THAT to treating
                 # the value as a 1-based numeric index (see `wrap_costume_
                 # index`'s own doc comment for the wraparound rule).
-                let matched = target_costumes.index_of(origin_name, name_str.clone())
-                let s = looks.get(frame.target_id.clone())
+                let matched = ecs.resource.target_costumes.index_of(origin_name, name_str.clone())
+                let s = ecs.resource.looks_states.get(frame.target_id.clone())
                 if matched > 0:
-                    looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = matched - 1, ghost = s.ghost))
+                    ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = matched - 1, ghost = s.ghost))
                 elif name_str == "next costume":
                     # Real Scratch's own two special strings for costume
                     # switching (verified against scratch-vm's own
@@ -938,10 +945,10 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
                     # switching just below, there's no "random costume"
                     # special string for costumes, only these two).
                     let new_idx = wrap_costume_index(s.costume_index + 1, count)
-                    looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                    ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
                 elif name_str == "previous costume":
                     let new_idx = wrap_costume_index(s.costume_index - 1, count)
-                    looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                    ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
                 else:
                     # NOT a "name didn't match -> no-op" fallback -- ported
                     # from real Scratch's own `Cast.toNumber`, which never
@@ -958,7 +965,7 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
                     # simplified integer-only index math doesn't.
                     if let n = val.to_num().to_isize_checked():
                         let new_idx = wrap_costume_index(n - 1, count)
-                        looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                        ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
         SwitchBackdropTo(backdrop_expr):
             # Identical machinery to `SwitchCostumeTo` above, hardcoded
             # to the literal target id `"Stage"` throughout -- see
@@ -968,21 +975,21 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # switching gets a THIRD special string costumes don't --
             # "random backdrop" -- verified against scratch-vm's own
             # `Scratch3LooksBlocks._setBackdrop`.
-            let val = eval(backdrop_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let names = target_costumes.get("Stage")
+            let val = eval(backdrop_expr, frame)
+            let names = ecs.resource.target_costumes.get("Stage")
             let count = names.length
             if count > 0:
                 let name_str = "{val}"
-                let matched = target_costumes.index_of("Stage", name_str.clone())
-                let s = looks.get("Stage")
+                let matched = ecs.resource.target_costumes.index_of("Stage", name_str.clone())
+                let s = ecs.resource.looks_states.get("Stage")
                 if matched > 0:
-                    looks.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = matched - 1, ghost = s.ghost))
+                    ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = matched - 1, ghost = s.ghost))
                 elif name_str == "next backdrop":
                     let new_idx = wrap_costume_index(s.costume_index + 1, count)
-                    looks.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                    ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
                 elif name_str == "previous backdrop":
                     let new_idx = wrap_costume_index(s.costume_index - 1, count)
-                    looks.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                    ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
                 elif name_str == "random backdrop":
                     # Real Scratch never picks the CURRENT backdrop again
                     # (`MathUtil.inclusiveRandIntWithout`, ported verbatim
@@ -991,16 +998,16 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
                     # there's only one backdrop to begin with (no other
                     # value to land on).
                     if count > 1:
-                        let new_idx = rand_int_excluding(rng, 0, count - 1, s.costume_index)
-                        looks.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                        let new_idx = rand_int_excluding(0, count - 1, s.costume_index)
+                        ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
                 else:
                     if let n = val.to_num().to_isize_checked():
                         let new_idx = wrap_costume_index(n - 1, count)
-                        looks.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                        ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
         SwitchBackdropToAndWait(backdrop_expr):
             # Same backdrop-resolution machinery as `SwitchBackdropTo`
             # above, restructured to compute `new_idx` once before calling
-            # `looks.set` (rather than inside each branch separately) so
+            # `ecs.resource.looks_states.set` (rather than inside each branch separately) so
             # the real new backdrop *name* is available afterward to look
             # up matching `event_whenbackdropswitchesto` hats -- ported
             # from real scratch-vm's own `switchBackdropAndWait`, which
@@ -1014,13 +1021,13 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # backdrop_switch_hats`) -- unaffected here, since this fires
             # hats directly from the already-known new name instead of
             # waiting for that poll to notice the change.
-            let val = eval(backdrop_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
-            let names = target_costumes.get("Stage")
+            let val = eval(backdrop_expr, frame)
+            let names = ecs.resource.target_costumes.get("Stage")
             let count = names.length
             if count > 0:
                 let name_str = "{val}"
-                let matched = target_costumes.index_of("Stage", name_str.clone())
-                let s = looks.get("Stage")
+                let matched = ecs.resource.target_costumes.index_of("Stage", name_str.clone())
+                let s = ecs.resource.looks_states.get("Stage")
                 var mut new_idx = s.costume_index
                 if matched > 0:
                     new_idx = matched - 1
@@ -1030,11 +1037,11 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
                     new_idx = wrap_costume_index(s.costume_index - 1, count)
                 elif name_str == "random backdrop":
                     if count > 1:
-                        new_idx = rand_int_excluding(rng, 0, count - 1, s.costume_index)
+                        new_idx = rand_int_excluding(0, count - 1, s.costume_index)
                 else:
                     if let n = val.to_num().to_isize_checked():
                         new_idx = wrap_costume_index(n - 1, count)
-                looks.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
                 let new_name = if new_idx >= 0 and new_idx < names.length: names[new_idx] else: ""
                 # `.clone()`'d into a local first, not iterated straight off
                 # `sound_queue`'s own field -- the loop body below also
@@ -1043,23 +1050,23 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
                 # borrow-conflict with that same-parameter mutation, same
                 # reasoning `check_greater_than_hats`' own `let hats =
                 # greater_than_hats.hats.clone()` already established.
-                let backdrop_hats_now = sound_queue.backdrop_switch_hats.clone()
+                let backdrop_hats_now = ecs.resource.sound_queue.backdrop_switch_hats.clone()
                 for hat in backdrop_hats_now:
                     if hat.backdrop_name == new_name:
-                        for instance_id in instances_of(sound_queue.instance_types.clone(), hat.script.target_id.clone()):
+                        for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), hat.script.target_id.clone()):
                             let receiver_script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone())
                             var receiver = spawn_thread(receiver_script)
-                            drive_thread_to_completion(receiver, vars, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, layer_orders, target_costumes, costume_dims, sound_queue, speech_bubbles, spawned)
+                            drive_thread_to_completion(receiver, spawned)
         NextCostume:
             # Same origin-resolution fix as `SwitchCostumeTo` just above --
             # `TargetCostumes` is keyed by origin name only.
-            let origin_name = sound_queue.instance_type_of(frame.target_id.clone())
-            let names = target_costumes.get(origin_name)
+            let origin_name = ecs.resource.sound_queue.instance_type_of(frame.target_id.clone())
+            let names = ecs.resource.target_costumes.get(origin_name)
             let count = names.length
             if count > 0:
-                let s = looks.get(frame.target_id.clone())
+                let s = ecs.resource.looks_states.get(frame.target_id.clone())
                 let new_idx = wrap_costume_index(s.costume_index + 1, count)
-                looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
         NextBackdrop:
             # The Stage's own equivalent of `NextCostume` -- hardcoded to
             # the literal target id `"Stage"`, same convention
@@ -1067,43 +1074,43 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # `TargetCostumes` entry is already keyed by its own literal
             # name, no origin resolution needed here the way a sprite's
             # own `NextCostume` needs for a live clone).
-            let names = target_costumes.get("Stage")
+            let names = ecs.resource.target_costumes.get("Stage")
             let count = names.length
             if count > 0:
-                let s = looks.get("Stage")
+                let s = ecs.resource.looks_states.get("Stage")
                 let new_idx = wrap_costume_index(s.costume_index + 1, count)
-                looks.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
         SetGraphicEffectTo(effect, value_expr):
             # `ghost` lives in `LooksState` (alpha); the other six live in
             # `SoundQueue.effects` (see its doc comment) and are rendered
             # by `sync_graphic_effects` via `effects.br`. Any other name
             # is a real no-op, same as real scratch-vm.
-            let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
+            let v = eval(value_expr, frame).to_num().to_f32()
             if effect == "ghost":
                 let clamped = clamp_ghost(v)
-                let s = looks.get(frame.target_id.clone())
-                looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = s.costume_index, ghost = clamped))
+                let s = ecs.resource.looks_states.get(frame.target_id.clone())
+                ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = s.costume_index, ghost = clamped))
             elif is_other_graphic_effect(effect):
-                sound_queue.set_effect(frame.target_id.clone(), effect.clone(), clamp_graphic_effect(effect.clone(), v))
+                ecs.resource.sound_queue.set_effect(frame.target_id.clone(), effect.clone(), clamp_graphic_effect(effect.clone(), v))
         ChangeGraphicEffectBy(effect, value_expr):
-            let v = eval(value_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
+            let v = eval(value_expr, frame).to_num().to_f32()
             if effect == "ghost":
-                let s = looks.get(frame.target_id.clone())
+                let s = ecs.resource.looks_states.get(frame.target_id.clone())
                 let clamped = clamp_ghost(s.ghost + v)
-                looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = s.costume_index, ghost = clamped))
+                ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = s.costume_index, ghost = clamped))
             elif is_other_graphic_effect(effect):
-                let cur = sound_queue.get_effect(frame.target_id.clone(), effect.clone())
-                sound_queue.set_effect(frame.target_id.clone(), effect.clone(), clamp_graphic_effect(effect.clone(), cur + v))
+                let cur = ecs.resource.sound_queue.get_effect(frame.target_id.clone(), effect.clone())
+                ecs.resource.sound_queue.set_effect(frame.target_id.clone(), effect.clone(), clamp_graphic_effect(effect.clone(), cur + v))
         ClearGraphicEffects:
             # Real Scratch's own semantics: resets *every* effect.
-            let s = looks.get(frame.target_id.clone())
-            looks.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = s.costume_index, ghost = 0.0))
-            sound_queue.clear_effects(frame.target_id.clone())
+            let s = ecs.resource.looks_states.get(frame.target_id.clone())
+            ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = s.costume_index, ghost = 0.0))
+            ecs.resource.sound_queue.clear_effects(frame.target_id.clone())
         GoToFrontBack(which):
             if which == "front":
-                layer_orders.go_to_front(frame.target_id.clone())
+                ecs.resource.layer_orders.go_to_front(frame.target_id.clone())
             else:
-                layer_orders.go_to_back(frame.target_id.clone())
+                ecs.resource.layer_orders.go_to_back(frame.target_id.clone())
         GoForwardBackwardLayers(num_expr, which):
             # "forward" moves toward the front (higher rank in
             # `LayerOrders`' own "higher draws in front" convention) --
@@ -1112,7 +1119,7 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # it (`Math.round`, same convention this project's own
             # `operator_round` already ports) -- a fractional glide-like
             # NUM doesn't make sense for a discrete layer move.
-            let num = eval(num_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_isize_checked() else 0
+            let num = eval(num_expr, frame).to_num().to_isize_checked() else 0
             # `(0 as int) - num`, not a direct unary `-num` -- matches the
             # convention this project's own `values.br` (`abs_i64`, etc.)
             # already uses everywhere else a fixed-width int gets negated,
@@ -1124,7 +1131,7 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # "go backward" case, which already passes) -- so this is
             # defense-in-depth for free, not a behavior fix.
             let delta = if which == "backward": (0 as int) - num else: num
-            layer_orders.go_forward_backward(frame.target_id.clone(), delta)
+            ecs.resource.layer_orders.go_forward_backward(frame.target_id.clone(), delta)
         CreateCloneOf(target_expr):
             # Ported from real scratch-vm's own clone-creation semantics:
             # "_myself_" clones the *calling* instance (whatever it
@@ -1134,32 +1141,32 @@ def exec_simple(Block b, var mut Vars vars, Frame frame, ProcTable procs, var mu
             # one exists (same "_mouse_"/"_random_"/named-sprite dispatch
             # shape as `GoTo`'s own TO expr above). Silently no-ops past
             # real Scratch's own global 300-clone cap.
-            let target_str = "{eval(target_expr, vars, frame, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
+            let target_str = "{eval(target_expr, frame)}"
             let source_id = if target_str == "_myself_": frame.target_id.clone() else: target_str
-            if sound_queue.live_clone_count < 300:
-                let origin_name = sound_queue.instance_type_of(source_id.clone())
-                let new_id = "{origin_name}_clone_{sound_queue.next_clone_id}"
-                sound_queue.next_clone_id += 1
-                sound_queue.live_clone_count += 1
+            if ecs.resource.sound_queue.live_clone_count < 300:
+                let origin_name = ecs.resource.sound_queue.instance_type_of(source_id.clone())
+                let new_id = "{origin_name}_clone_{ecs.resource.sound_queue.next_clone_id}"
+                ecs.resource.sound_queue.next_clone_id += 1
+                ecs.resource.sound_queue.live_clone_count += 1
                 # Copy the source instance's *current* per-instance state
                 # into new entries keyed by `new_id` -- safe here (plain
                 # resource mutation, no `Commands`/`Query` needed), unlike
                 # the actual entity/thread spawn below, which `exec_simple`
                 # has no access to and must defer (see `CloneRequest`'s own
                 # doc comment).
-                positions.set(new_id.clone(), positions.get(source_id.clone()))
-                looks.set(new_id.clone(), looks.get(source_id.clone()))
-                layer_orders.set(new_id.clone(), layer_orders.get(source_id.clone()))
-                sound_queue.set_volume(new_id.clone(), sound_queue.get_volume(source_id.clone()))
-                sound_queue.set_pitch(new_id.clone(), sound_queue.get_pitch(source_id.clone()))
-                sound_queue.set_pan(new_id.clone(), sound_queue.get_pan(source_id.clone()))
-                sound_queue.set_pen_state(new_id.clone(), sound_queue.get_pen_state(source_id.clone()))
-                sound_queue.set_rotation_style(new_id.clone(), sound_queue.get_rotation_style(source_id.clone()))
-                sound_queue.set_draggable(new_id.clone(), sound_queue.get_draggable(source_id.clone()))
-                sound_queue.set_instance_type(new_id.clone(), origin_name.clone())
-                vars.copy_local(source_id.clone(), new_id.clone())
-                lists.copy_local(source_id.clone(), new_id.clone())
-                sound_queue.clone_requests.push(CloneRequest(source_instance_id = source_id, new_id = new_id, origin_name = origin_name))
+                ecs.resource.positions.set(new_id.clone(), ecs.resource.positions.get(source_id.clone()))
+                ecs.resource.looks_states.set(new_id.clone(), ecs.resource.looks_states.get(source_id.clone()))
+                ecs.resource.layer_orders.set(new_id.clone(), ecs.resource.layer_orders.get(source_id.clone()))
+                ecs.resource.sound_queue.set_volume(new_id.clone(), ecs.resource.sound_queue.get_volume(source_id.clone()))
+                ecs.resource.sound_queue.set_pitch(new_id.clone(), ecs.resource.sound_queue.get_pitch(source_id.clone()))
+                ecs.resource.sound_queue.set_pan(new_id.clone(), ecs.resource.sound_queue.get_pan(source_id.clone()))
+                ecs.resource.sound_queue.set_pen_state(new_id.clone(), ecs.resource.sound_queue.get_pen_state(source_id.clone()))
+                ecs.resource.sound_queue.set_rotation_style(new_id.clone(), ecs.resource.sound_queue.get_rotation_style(source_id.clone()))
+                ecs.resource.sound_queue.set_draggable(new_id.clone(), ecs.resource.sound_queue.get_draggable(source_id.clone()))
+                ecs.resource.sound_queue.set_instance_type(new_id.clone(), origin_name.clone())
+                ecs.resource.vars.copy_local(source_id.clone(), new_id.clone())
+                ecs.resource.lists.copy_local(source_id.clone(), new_id.clone())
+                ecs.resource.sound_queue.clone_requests.push(CloneRequest(source_instance_id = source_id, new_id = new_id, origin_name = origin_name))
         # `DeleteThisClone` is deliberately NOT matched here -- its real
         # semantics live entirely in `step_thread`'s own match (needs to
         # clear the calling thread's own stack, which this function has no
@@ -1244,9 +1251,9 @@ def int wrap_costume_index(int idx, int count):
 # `excluded` while keeping every other value in `[lower, upper]` equally
 # likely. Caller's responsibility to only call this when `upper > lower`
 # (i.e. at least two distinct values exist to pick from).
-def int rand_int_excluding(var mut Rng rng, int lower, int upper, int excluded):
+def int rand_int_excluding(int lower, int upper, int excluded):
     let possible = (upper - lower) as float64
-    let rand_int = lower + (rng.next_f64_01() * possible) as isize
+    let rand_int = lower + (ecs.resource.rng.next_f64_01() * possible) as isize
     if rand_int >= excluded:
         rand_int + 1
     else:
@@ -1462,14 +1469,14 @@ def PenState change_pen_shade_by(PenState s, float32 shade_change):
 # attendues" bug this function fixes. `PenCanvas.last_position` and its
 # whole diff loop are gone now (`pen.br`) -- this per-mutation queue is a
 # strict superset, so there is nothing left for that diff to correctly add.
-def move_position(var mut Positions positions, var mut SoundQueue sound_queue, string target_id, Position new_pos):
-    let old = positions.get(target_id.clone())
-    positions.set(target_id.clone(), new_pos)
+def move_position(string target_id, Position new_pos):
+    let old = ecs.resource.positions.get(target_id.clone())
+    ecs.resource.positions.set(target_id.clone(), new_pos)
     if old.x != new_pos.x or old.y != new_pos.y:
-        let state = sound_queue.get_pen_state(target_id.clone())
+        let state = ecs.resource.sound_queue.get_pen_state(target_id.clone())
         if state.down:
             let color = pen_color_of(state)
-            sound_queue.pen_line_requests.push(PenLineRequest(from_x = old.x, from_y = old.y, to_x = new_pos.x, to_y = new_pos.y, color = color, diameter = state.diameter))
+            ecs.resource.sound_queue.pen_line_requests.push(PenLineRequest(from_x = old.x, from_y = old.y, to_x = new_pos.x, to_y = new_pos.y, color = color, diameter = state.diameter))
 
 # Real scratch-vm's own `thread.warp` -- true once execution is anywhere
 # inside a `warp`-flagged ("Run without screen refresh") custom-block
@@ -1505,7 +1512,7 @@ def bool thread_in_warp([ExecFrame] stack):
 # hit. See `Thread`/`FrameKind`'s own doc comments for the state shape
 # this walks; see README.md's "Scheduler" design section for why this
 # replaces `exec`'s old native-recursion approach at all.
-def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, var mut Lists lists, Broadcasts broadcasts, var mut Positions positions, KeyboardState keyboard, MouseState mouse, ScratchTimer timer, var mut Rng rng, var mut LooksStates looks, var mut LayerOrders layer_orders, TargetCostumes target_costumes, TargetCostumeDims costume_dims, var mut SoundQueue sound_queue, var mut SpeechBubbles speech_bubbles):
+def bool step_thread(mut Thread thread):
     # Every read/mutation below works against this local copy, never
     # `thread.stack` directly -- indexed *assignment* into an array field
     # reached through a `var` parameter (`thread.stack[i] = ...`) hits the
@@ -1589,7 +1596,7 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                             
                             return false
                 RepeatUntilCond(cond):
-                    if eval(cond, vars, frame.scope, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy():
+                    if eval(cond, frame.scope).truthy():
                         thread.stack.remove(top)
                     else:
                         thread.stack[top] = ExecFrame(body = frame.body, index = 0, kind = FrameKind.RepeatUntilCond(cond), scope = frame.scope)
@@ -1606,29 +1613,29 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                         
                         return false
                 WaitingUntil(target):
-                    if timer.elapsed >= target:
+                    if ecs.resource.scratch_timer.elapsed >= target:
                         thread.stack.remove(top)
                     else:
                         
                         return false
                 WaitingUntilCond(cond):
-                    if eval(cond, vars, frame.scope, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy():
+                    if eval(cond, frame.scope).truthy():
                         thread.stack.remove(top)
                     else:
                         
                         return false
                 WaitingUntilThenClearBubble(target):
-                    if timer.elapsed >= target:
-                        speech_bubbles.set(frame.scope.target_id.clone(), SpeechBubble(text = "", is_thought = false))
+                    if ecs.resource.scratch_timer.elapsed >= target:
+                        ecs.resource.speech_bubbles.set(frame.scope.target_id.clone(), SpeechBubble(text = "", is_thought = false))
                         thread.stack.remove(top)
                     else:
                         
                         return false
                 Gliding(start_time, duration, start_x, start_y, end_x, end_y):
-                    let elapsed = timer.elapsed - start_time
-                    let cur_dir = positions.get(frame.scope.target_id.clone()).direction
+                    let elapsed = ecs.resource.scratch_timer.elapsed - start_time
+                    let cur_dir = ecs.resource.positions.get(frame.scope.target_id.clone()).direction
                     if elapsed >= duration:
-                        move_position(positions, sound_queue, frame.scope.target_id.clone(), Position(x = end_x, y = end_y, direction = cur_dir))
+                        move_position(frame.scope.target_id.clone(), Position(x = end_x, y = end_y, direction = cur_dir))
                         thread.stack.remove(top)
                     else:
                         # Linear interpolation, ported straight from real
@@ -1638,20 +1645,20 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                         # end position, not an interpolated one that might
                         # be a hair off from floating-point rounding).
                         let frac = elapsed / duration
-                        move_position(positions, sound_queue, frame.scope.target_id.clone(), Position(x = start_x + frac * (end_x - start_x), y = start_y + frac * (end_y - start_y), direction = cur_dir))
+                        move_position(frame.scope.target_id.clone(), Position(x = start_x + frac * (end_x - start_x), y = start_y + frac * (end_y - start_y), direction = cur_dir))
                         
                         return false
                 WaitingForAnswer(ask_id):
                     # Resolved entirely by a real Bevy system
                     # (`handle_ask_text_input`, `scratch.br`) advancing
-                    # `vars.last_answered_id` once the on-screen input for
+                    # `ecs.resource.vars.last_answered_id` once the on-screen input for
                     # this frame's own `ask_id` gets submitted -- nothing
                     # for `step_thread` itself to check beyond that single
                     # counter comparison (see `FrameKind::WaitingForAnswer`'s
                     # own doc comment for why this can't resume based on
                     # anything already available here the way `WaitingUntil`
                     # (Cond)` can).
-                    if ask_id <= vars.last_answered_id:
+                    if ask_id <= ecs.resource.vars.last_answered_id:
                         thread.stack.remove(top)
                     else:
                         
@@ -1666,10 +1673,10 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
             thread.stack.push(cur)
             match stmt.kind:
                 If(cond, body):
-                    if eval(cond, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy():
+                    if eval(cond, scope.clone()).truthy():
                         thread.stack.push(ExecFrame(body = body, index = 0, kind = FrameKind.TopLevel, scope = scope))
                 IfElse(cond, then_body, else_body):
-                    if eval(cond, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy():
+                    if eval(cond, scope.clone()).truthy():
                         thread.stack.push(ExecFrame(body = then_body, index = 0, kind = FrameKind.TopLevel, scope = scope))
                     else:
                         thread.stack.push(ExecFrame(body = else_body, index = 0, kind = FrameKind.TopLevel, scope = scope))
@@ -1686,7 +1693,7 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # for the same reason.
                     # `Math.round(Cast.toNumber(times))`: a non-integer count (e.g.
                     # `repeat (5/2)`) is rounded, not truncated to 0 iterations.
-                    let times_num = eval(count_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num()
+                    let times_num = eval(count_expr, scope.clone()).to_num()
                     var times = times_num.to_isize_checked() else -1
                     if times == -1:
                         let tf = times_num.to_f64()
@@ -1701,13 +1708,13 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # iteration too -- an already-true condition skips the
                     # loop entirely rather than running the body once
                     # unconditionally.
-                    if !eval(cond.clone(), vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy():
+                    if !eval(cond.clone(), scope.clone()).truthy():
                         thread.stack.push(ExecFrame(body = body, index = 0, kind = FrameKind.RepeatUntilCond(cond), scope = scope))
                 Forever(body):
                     thread.stack.push(ExecFrame(body = body, index = 0, kind = FrameKind.Forever, scope = scope))
                 Wait(seconds_expr):
-                    let secs = eval(seconds_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                    let target = timer.elapsed + secs
+                    let secs = eval(seconds_expr, scope.clone()).to_num().to_f32()
+                    let target = ecs.resource.scratch_timer.elapsed + secs
                     # Pushed unconditionally, even for `wait 0` or a
                     # negative/malformed duration -- real Scratch's own
                     # `wait` always yields at least one frame no matter the
@@ -1728,13 +1735,13 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # comment) -- no real audio-completion callback exists
                     # in this project's scheduler, so a fixed Timer-based
                     # wait (exactly `Wait`'s own shape) is the closest fit.
-                    let sound_name = "{eval(sound_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-                    let origin_name = sound_queue.instance_type_of(scope.target_id.clone())
-                    let volume = sound_queue.get_volume(scope.target_id.clone())
-                    let pitch = sound_queue.get_pitch(scope.target_id.clone())
-                    let pan = sound_queue.get_pan(scope.target_id.clone())
-                    sound_queue.play_queue.push(SoundRequest(target_id = origin_name.clone(), sound_name = sound_name.clone(), volume = volume, pitch = pitch, pan = pan))
-                    let duration = sound_queue.get_sound_duration(origin_name, sound_name)
+                    let sound_name = "{eval(sound_expr, scope.clone())}"
+                    let origin_name = ecs.resource.sound_queue.instance_type_of(scope.target_id.clone())
+                    let volume = ecs.resource.sound_queue.get_volume(scope.target_id.clone())
+                    let pitch = ecs.resource.sound_queue.get_pitch(scope.target_id.clone())
+                    let pan = ecs.resource.sound_queue.get_pan(scope.target_id.clone())
+                    ecs.resource.sound_queue.play_queue.push(SoundRequest(target_id = origin_name.clone(), sound_name = sound_name.clone(), volume = volume, pitch = pitch, pan = pan))
+                    let duration = ecs.resource.sound_queue.get_sound_duration(origin_name, sound_name)
                     # Unlike `Wait`'s own "always yields at least one
                     # frame no matter the duration" rule, a `duration <=
                     # 0.0` here -- either a genuinely zero-length sound or
@@ -1747,12 +1754,12 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # `motion_glidesecstoxy`'s own `duration <= 0` case
                     # already established for a different opcode.
                     if duration > 0.0:
-                        let target = timer.elapsed + duration
+                        let target = ecs.resource.scratch_timer.elapsed + duration
                         thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.WaitingUntil(target), scope = scope))
                         
                         return false
                 WaitUntil(cond):
-                    if !eval(cond.clone(), vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).truthy():
+                    if !eval(cond.clone(), scope.clone()).truthy():
                         thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.WaitingUntilCond(cond), scope = scope))
                         
                         return false
@@ -1764,10 +1771,10 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # *before* incrementing `next_ask_id` -- the newly
                     # queued `PendingAsk` and this frame's own resume check
                     # must agree on the same id.
-                    let question = "{eval(question_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-                    let my_id = vars.next_ask_id
-                    vars.next_ask_id += 1
-                    vars.ask_queue.push(PendingAsk(ask_id = my_id, target_id = scope.target_id.clone(), question = question))
+                    let question = "{eval(question_expr, scope.clone())}"
+                    let my_id = ecs.resource.vars.next_ask_id
+                    ecs.resource.vars.next_ask_id += 1
+                    ecs.resource.vars.ask_queue.push(PendingAsk(ask_id = my_id, target_id = scope.target_id.clone(), question = question))
                     thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.WaitingForAnswer(my_id), scope = scope))
                     
                     return false
@@ -1778,18 +1785,18 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # `WaitingUntil` one -- pushed unconditionally, even
                     # for 0/negative/malformed `secs`, matching `Wait`'s
                     # own "always yields at least one frame" doc comment.
-                    let msg = "{eval(msg_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-                    speech_bubbles.set(scope.target_id.clone(), SpeechBubble(text = msg, is_thought = false))
-                    let secs = eval(secs_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                    let target = timer.elapsed + secs
+                    let msg = "{eval(msg_expr, scope.clone())}"
+                    ecs.resource.speech_bubbles.set(scope.target_id.clone(), SpeechBubble(text = msg, is_thought = false))
+                    let secs = eval(secs_expr, scope.clone()).to_num().to_f32()
+                    let target = ecs.resource.scratch_timer.elapsed + secs
                     thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.WaitingUntilThenClearBubble(target), scope = scope))
                     
                     return false
                 ThinkForSecs(msg_expr, secs_expr):
-                    let msg = "{eval(msg_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-                    speech_bubbles.set(scope.target_id.clone(), SpeechBubble(text = msg, is_thought = true))
-                    let secs = eval(secs_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                    let target = timer.elapsed + secs
+                    let msg = "{eval(msg_expr, scope.clone())}"
+                    ecs.resource.speech_bubbles.set(scope.target_id.clone(), SpeechBubble(text = msg, is_thought = true))
+                    let secs = eval(secs_expr, scope.clone()).to_num().to_f32()
+                    let target = ecs.resource.scratch_timer.elapsed + secs
                     thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.WaitingUntilThenClearBubble(target), scope = scope))
                     
                     return false
@@ -1802,14 +1809,14 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # block, but the opposite conclusion here, confirmed
                     # directly against scratch-vm's own source rather than
                     # assumed by analogy.
-                    let secs = eval(secs_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                    let target_x = eval(x_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                    let target_y = eval(y_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                    let cur = positions.get(scope.target_id.clone())
+                    let secs = eval(secs_expr, scope.clone()).to_num().to_f32()
+                    let target_x = eval(x_expr, scope.clone()).to_num().to_f32()
+                    let target_y = eval(y_expr, scope.clone()).to_num().to_f32()
+                    let cur = ecs.resource.positions.get(scope.target_id.clone())
                     if secs <= 0.0:
-                        move_position(positions, sound_queue, scope.target_id.clone(), Position(x = target_x, y = target_y, direction = cur.direction))
+                        move_position(scope.target_id.clone(), Position(x = target_x, y = target_y, direction = cur.direction))
                     else:
-                        thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.Gliding(timer.elapsed, secs, cur.x, cur.y, target_x, target_y), scope = scope))
+                        thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.Gliding(ecs.resource.scratch_timer.elapsed, secs, cur.x, cur.y, target_x, target_y), scope = scope))
                         
                         return false
                 GlideTo(secs_expr, to_expr):
@@ -1822,27 +1829,27 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # helper). Resolved *once*, here, before the glide
                     # starts -- confirmed against source that `glideTo`
                     # never re-samples a moving mouse/sprite mid-glide.
-                    let secs = eval(secs_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue).to_num().to_f32()
-                    let to = "{eval(to_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)}"
-                    let cur = positions.get(scope.target_id.clone())
+                    let secs = eval(secs_expr, scope.clone()).to_num().to_f32()
+                    let to = "{eval(to_expr, scope.clone())}"
+                    let cur = ecs.resource.positions.get(scope.target_id.clone())
                     var mut target_x = cur.x
                     var mut target_y = cur.y
                     if to == "_mouse_":
-                        target_x = mouse.x
-                        target_y = mouse.y
+                        target_x = ecs.resource.mouse_state.x
+                        target_y = ecs.resource.mouse_state.y
                     elif to == "_random_":
-                        let rx = rng.next_f64_01()
-                        let ry = rng.next_f64_01()
+                        let rx = ecs.resource.rng.next_f64_01()
+                        let ry = ecs.resource.rng.next_f64_01()
                         target_x = floor(480.0 * (rx - 0.5) + 0.5) as float32
                         target_y = floor(360.0 * (ry - 0.5) + 0.5) as float32
                     else:
-                        let other = positions.get(to.clone())
+                        let other = ecs.resource.positions.get(to.clone())
                         target_x = other.x
                         target_y = other.y
                     if secs <= 0.0:
-                        move_position(positions, sound_queue, scope.target_id.clone(), Position(x = target_x, y = target_y, direction = cur.direction))
+                        move_position(scope.target_id.clone(), Position(x = target_x, y = target_y, direction = cur.direction))
                     else:
-                        thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.Gliding(timer.elapsed, secs, cur.x, cur.y, target_x, target_y), scope = scope))
+                        thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.Gliding(ecs.resource.scratch_timer.elapsed, secs, cur.x, cur.y, target_x, target_y), scope = scope))
                         
                         return false
                 Stop(option):
@@ -1858,10 +1865,10 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     if option == "all":
                         # Stops every thread and deletes every clone -- applied by
                         # `run_pending_threads` right after this thread's step.
-                        sound_queue.stop_all_threads_requested = true
+                        ecs.resource.sound_queue.stop_all_threads_requested = true
                         thread.stack = []
                     elif option == "other scripts in sprite":
-                        sound_queue.stop_other_requests.push(scope.target_id.clone())
+                        ecs.resource.sound_queue.stop_other_requests.push(scope.target_id.clone())
                     elif option == "this script":
                         # Inside a custom block, `stop this script` only returns from
                         # that call (`Thread.stopThisScript` pops back to the
@@ -1892,9 +1899,9 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # despawn (`despawn_pending_clones` has the
                     # `Commands`/`Query` access this function doesn't) and
                     # release its slot in the 300-clone cap.
-                    if sound_queue.instance_type_of(scope.target_id.clone()) != scope.target_id:
-                        sound_queue.despawn_requests.push(scope.target_id.clone())
-                        sound_queue.live_clone_count -= 1
+                    if ecs.resource.sound_queue.instance_type_of(scope.target_id.clone()) != scope.target_id:
+                        ecs.resource.sound_queue.despawn_requests.push(scope.target_id.clone())
+                        ecs.resource.sound_queue.live_clone_count -= 1
                         thread.stack = []
                 ProcCall(proc_name, arg_exprs):
                     # Evaluate every argument expression using the
@@ -1906,11 +1913,11 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                     # degrade to a no-op (empty param_names/body) rather
                     # than crashing the whole script on a malformed
                     # project.
-                    let proc = procs.table[proc_name] else Proc(param_names = [], body = [], warp = false)
+                    let proc = ecs.resource.proc_table[proc_name]
                     mut new_params = {=}
                     var i = 0
                     for arg_expr in arg_exprs:
-                        let v = eval(arg_expr, vars, scope.clone(), procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, target_costumes, costume_dims, sound_queue)
+                        let v = eval(arg_expr, scope.clone())
                         if i < proc.param_names.length:
                             new_params[proc.param_names[i]] = v
                         i += 1
@@ -1937,7 +1944,7 @@ def bool step_thread(var mut Thread thread, var mut Vars vars, ProcTable procs, 
                         proc_call_depth += 1
                         thread.stack.push(ExecFrame(body = proc.body, index = 0, kind = FrameKind.ProcCallFrame(proc.warp), scope = new_scope))
                 _:
-                    exec_simple(stmt, vars, scope, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, layer_orders, target_costumes, costume_dims, sound_queue, speech_bubbles, thread.spawned)
+                    exec_simple(stmt, scope, thread.spawned)
     # Unreachable in practice (every path through the loop above returns
     # early) -- needed anyway because `while true:` isn't recognized as a
     # diverging/never-completing construct the way a bare `loop:` would
@@ -1976,19 +1983,19 @@ let int MAX_DRIVE_DEPTH = 8
 # `outer_spawned` so whoever ultimately owns the real thread pool
 # (`run_pending_threads`, or `run_script`'s own drive loop) picks them up
 # afterward, exactly like a top-level thread's own `spawned` field would.
-def drive_thread_to_completion(var mut Thread thread, var mut Vars vars, ProcTable procs, var mut Lists lists, Broadcasts broadcasts, var mut Positions positions, KeyboardState keyboard, MouseState mouse, ScratchTimer timer, var mut Rng rng, var mut LooksStates looks, var mut LayerOrders layer_orders, TargetCostumes target_costumes, TargetCostumeDims costume_dims, var mut SoundQueue sound_queue, var mut SpeechBubbles speech_bubbles, mut [ReceiverScript] outer_spawned):
+def drive_thread_to_completion(mut Thread thread, mut [ReceiverScript] outer_spawned):
     # Native-recursion guard: past `MAX_DRIVE_DEPTH` nested drives the receiver is
     # abandoned (same graceful-degradation as the iteration cap below).
-    if sound_queue.drive_depth >= MAX_DRIVE_DEPTH:
+    if ecs.resource.sound_queue.drive_depth >= MAX_DRIVE_DEPTH:
         return
-    sound_queue.drive_depth += 1
+    ecs.resource.sound_queue.drive_depth += 1
     var done = false
     var iterations = 0
     let iteration_cap = 100000
     while !done and iterations < iteration_cap:
-        done = step_thread(thread, vars, procs, lists, broadcasts, positions, keyboard, mouse, timer, rng, looks, layer_orders, target_costumes, costume_dims, sound_queue, speech_bubbles)
+        done = step_thread(thread)
         for script in thread.spawned.clone():
             outer_spawned.push(script)
         thread.spawned = []
         iterations += 1
-    sound_queue.drive_depth -= 1
+    ecs.resource.sound_queue.drive_depth -= 1

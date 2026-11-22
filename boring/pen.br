@@ -14,10 +14,8 @@
 # (every sibling file shares one compiled unit -- see its own header
 # comment) -- this file only needs its own *additional* imports beyond
 # that shared baseline.
-use bevy.asset.RenderAssetUsages
-use bevy.render.render_resource.Extent3d
-use bevy.render.render_resource.TextureDimension
-use bevy.render.render_resource.TextureFormat
+use ecs.asset.RenderAssetUsages
+use ecs.render.Extent3d, TextureDimension, TextureFormat
 
 # The pen canvas -- a single persistent RGBA8 texture the size of the
 # real Scratch stage (480x360, this project's own fixed logical
@@ -61,7 +59,8 @@ pub data PenCanvas:
 # own sb3 `layerOrder` never starting below 1 for a non-Stage target) --
 # matching real Scratch's own fixed `PEN_LAYER`, always directly above
 # the backdrop regardless of any sprite's own individual layer.
-pub def spawn_pen_canvas(mut Commands commands, mut ResMut<Assets<Image>> images):
+@schedule(Startup)
+pub def spawn_pen_canvas(mut Commands commands, mut Assets<Image> images):
     let size = Extent3d(width = 480 as uint32, height = 360 as uint32, depth_or_array_layers = 1 as uint32)
     let blank = [0 as uint8, 0 as uint8, 0 as uint8, 0 as uint8]
     let image = Image.new_fill(size, TextureDimension.D2, blank.asRef(), TextureFormat.Rgba8UnormSrgb, RenderAssetUsages.default())
@@ -190,7 +189,9 @@ def draw_pen_line(mut [uint8] data, float32 x1, float32 y1, float32 x2, float32 
 # clear/line request queued this tick is drawn before this tick's own
 # frame renders, not because draining order relative to `Positions`
 # matters any more -- this function no longer reads `Positions` at all.
-pub def draw_pen_marks(mut ResMut<SoundQueue> sound_queue, mut ResMut<PenCanvas> pen_canvas, mut ResMut<Assets<Image>> images):
+@schedule(Update)
+@after(run_pending_threads)
+pub def draw_pen_marks(mut SoundQueue sound_queue, mut PenCanvas pen_canvas, mut Assets<Image> images):
     # Idle frame: nothing queued, so don't touch (and thereby re-upload) the 691 KB canvas.
     if !sound_queue.pen_clear_requested and sound_queue.pen_line_requests.length == 0:
         return
@@ -411,12 +412,14 @@ def draw_stamp(mut [uint8] data, StampSource src):
 # real costume, never a blank/placeholder one) -- silently dropping it
 # instead would be a real, if rare, visible content loss this project's
 # own established rigor doesn't accept elsewhere.
-pub def draw_stamps(mut ResMut<SoundQueue> sound_queue, Res<TargetCostumeDims> costume_dims, mut ResMut<PenCanvas> pen_canvas, mut ResMut<Assets<Image>> images, Query<(ScratchSprite&, TargetCostumeHandles&)> sprites):
+@schedule(Update)
+@after(run_pending_threads)
+pub def draw_stamps(mut SoundQueue sound_queue, TargetCostumeDims costume_dims, mut PenCanvas pen_canvas, mut Assets<Image> images):
     let requests = sound_queue.stamp_requests.clone()
     if requests.length == 0:
         return
     mut handle_by_target = {=}
-    for tag, costumes in sprites:
+    for ScratchSprite tag, TargetCostumeHandles costumes:
         handle_by_target[tag.target_id.clone()] = costumes.handles.clone()
     mut sources = []
     mut still_pending = []
@@ -493,12 +496,16 @@ pub def [uint8] render_stamp_for_test(float32 px, float32 py, float32 direction,
 # backdrop next (matching its real `PEN_LAYER`, always directly above
 # the backdrop), then every *other*, visible target, back-to-front
 # (`LayerOrders.sorted_target_ids`).
-pub def compose_scene_for_touching(Res<Positions> positions, Res<LooksStates> looks, Res<TargetCostumeDims> costume_dims, mut ResMut<SoundQueue> sound_queue, Res<LayerOrders> layer_orders, Res<PenCanvas> pen_canvas, Res<Assets<Image>> images, Query<(ScratchSprite&, TargetCostumeHandles&)> sprites):
+@schedule(Update)
+@after(sync_costume_from_looks_states)
+@after(draw_stamps)
+@after(sync_transforms_from_positions)
+pub def compose_scene_for_touching(Positions positions, LooksStates looks, TargetCostumeDims costume_dims, mut SoundQueue sound_queue, LayerOrders layer_orders, PenCanvas pen_canvas, Assets<Image> images):
     # Nothing reads the composite unless the project has a `touching color` block.
     if !sound_queue.touching_color_used:
         return
     mut handle_by_target = {=}
-    for tag, costumes in sprites:
+    for ScratchSprite tag, TargetCostumeHandles costumes:
         handle_by_target[tag.target_id.clone()] = costumes.handles.clone()
     # Opaque white, not transparent -- real Scratch's own stage
     # background wherever nothing else covers it (unlike `PenCanvas`'s

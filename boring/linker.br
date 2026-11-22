@@ -22,17 +22,39 @@
 # rather than kept apart just because `eval`/`exec` used to sit between
 # them.
 
+# Maps every variable id in the project to its static slot index and locality
+# (is_local: false for Stage globals, true for sprite-local variables).
+def VarSlots build_var_slots(Sb3Project project):
+    mut slots = {=}
+    mut is_local = {=}
+    for target in project.targets:
+        var slot = 0
+        if target.is_stage:
+            for v in target.variables:
+                let vid = "{v.id_string()}"
+                slots[vid.clone()] = slot
+                is_local[vid] = false
+                slot += 1
+        else:
+            for v in target.variables:
+                let vid = "{v.id_string()}"
+                slots[vid.clone()] = slot
+                is_local[vid] = true
+                slot += 1
+    VarSlots(slots = slots, is_local = is_local)
+
 # Scans every target (broadcasts are project-wide, not scoped to whichever
 # target happens to host the green-flag script) for `event_whenbroadcastreceived`
 # hats and links each one's body, grouped by message name.
 def Broadcasts build_broadcasts(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut table = {=}
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "event_whenbroadcastreceived"):
                 if let msg_name = block_field_value(blk.clone(), "BROADCAST_OPTION"):
                     if let start = blk.next_id():
-                        let body = resolve_stack(target.clone(), "{start}")
+                        let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                         mut scripts = table[msg_name.clone()] else []
                         scripts.push(ReceiverScript(target_id = "{target.name_string()}", body = body))
                         table[msg_name] = scripts
@@ -49,12 +71,13 @@ def Broadcasts build_broadcasts(Sb3Project project):
 # substitutes each new clone's own id in before actually spawning a thread
 # from one of these templates.
 def StartAsCloneHats build_start_as_clone_hats(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut table = {=}
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "control_start_as_clone"):
                 if let start = blk.next_id():
-                    let body = resolve_stack(target.clone(), "{start}")
+                    let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                     let target_name = "{target.name_string()}"
                     mut scripts = table[target_name.clone()] else []
                     scripts.push(ReceiverScript(target_id = target_name.clone(), body = body))
@@ -67,13 +90,14 @@ def StartAsCloneHats build_start_as_clone_hats(Sb3Project project):
 # *input*, unlike `sensing_keypressed`'s KEY_OPTION, see `dispatch_reporter`'s
 # own comment on that one) and owning target.
 def [KeyPressHat] build_key_press_hats(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut hats = []
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "event_whenkeypressed"):
                 if let key_option = block_field_value(blk.clone(), "KEY_OPTION"):
                     if let start = blk.next_id():
-                        let body = resolve_stack(target.clone(), "{start}")
+                        let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                         hats.push(KeyPressHat(key_option = "{key_option}", script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
     hats
 
@@ -92,12 +116,13 @@ def [KeyPressHat] build_key_press_hats(Sb3Project project):
 # (this hat's own owning target, "Stage" here), so both opcodes share
 # this exact same handling.
 def [ClickHat] build_click_hats(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut hats = []
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "event_whenthisspriteclicked") or block_opcode_is(blk.clone(), "event_whenstageclicked"):
                 if let start = blk.next_id():
-                    let body = resolve_stack(target.clone(), "{start}")
+                    let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                     hats.push(ClickHat(script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
     hats
 
@@ -109,13 +134,14 @@ def [ClickHat] build_click_hats(Sb3Project project):
 # unchanged and reuse all of `Touching`'s own AABB/mouse/edge dispatch
 # wholesale instead of duplicating any of it.
 def [TouchingObjectHat] build_touching_object_hats(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut hats = []
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "event_whentouchingobject"):
                 if let start = blk.next_id():
-                    let touching_block = Block(kind = BlockKind.Touching(resolve_input(target.clone(), blk.clone(), "TOUCHINGOBJECTMENU", 0)))
-                    let body = resolve_stack(target.clone(), "{start}")
+                    let touching_block = Block(kind = BlockKind.Touching(resolve_input(target.clone(), blk.clone(), "TOUCHINGOBJECTMENU", 0, vslots.clone())))
+                    let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                     hats.push(TouchingObjectHat(touching_block = touching_block, was_true_by_instance = {=}, script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
     hats
 
@@ -130,14 +156,15 @@ def [TouchingObjectHat] build_touching_object_hats(Sb3Project project):
 # the official scratch-vm fixture this feature was built against, relies
 # on: `timer > -1` is true from the very first frame).
 def [GreaterThanHat] build_greater_than_hats(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut hats = []
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "event_whengreaterthan"):
                 if let menu = block_field_value(blk.clone(), "WHENGREATERTHANMENU"):
                     if let start = blk.next_id():
-                        let value_expr = resolve_input(target.clone(), blk.clone(), "VALUE", 0)
-                        let body = resolve_stack(target.clone(), "{start}")
+                        let value_expr = resolve_input(target.clone(), blk.clone(), "VALUE", 0, vslots.clone())
+                        let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                         hats.push(GreaterThanHat(menu = "{menu}", value_expr = value_expr, was_true = false, script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
     hats
 
@@ -145,13 +172,14 @@ def [GreaterThanHat] build_greater_than_hats(Sb3Project project):
 # (a dropdown of backdrop names), same shape as `event_whenkeypressed`'s
 # own KEY_OPTION just above.
 def [BackdropSwitchHat] build_backdrop_switch_hats(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut hats = []
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "event_whenbackdropswitchesto"):
                 if let backdrop = block_field_value(blk.clone(), "BACKDROP"):
                     if let start = blk.next_id():
-                        let body = resolve_stack(target.clone(), "{start}")
+                        let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                         hats.push(BackdropSwitchHat(backdrop_name = "{backdrop}", script = ReceiverScript(target_id = "{target.name_string()}", body = body)))
     hats
 
@@ -495,60 +523,48 @@ def ScratchValue var_initial_value(Sb3Variable v):
     else:
         ScratchValue.Num(ScratchNumber.from_i64(0))
 
-# Every Stage variable, keyed by id -- see Vars's doc comment for why only
-# Stage variables are in scope for this phase (both Fibonacci fixtures read/
-# write only Stage-scoped globals). `"{v.id_string()}"` (not the bare
-# `String` result) so the dict's key type is inferred as a real Boring
-# `string` (`Arc<str>`, matching `Vars.table`'s declared type) from the very
-# first insertion, rather than `HashMap<String, _>`.
+# Initializes runtime variable storage. Globals are indexed into a dense array
+# by slot; sprite-locals are stored per instance name as arrays of initial values.
+# Metadata maps (var_slot, var_is_local, var_owner, name lookups) are also populated
+# to support external queries, dynamic sensing, watchers, and tests.
 def Vars build_vars(Sb3Project project):
-    mut table = {=}
-    mut var_name_lookup = {=}
-    mut var_owner = {=}
+    mut globals = []
     mut local_table = {=}
+    mut var_slot = {=}
+    mut var_is_local = {=}
+    mut var_owner = {=}
+    mut var_name_lookup = {=}
     mut local_var_name_lookup = {=}
     for target in project.targets:
         if target.is_stage:
             for v in target.variables:
-                table["{v.id_string()}"] = var_initial_value(v)
-                var_name_lookup["{v.name_string()}"] = v.id_string()
+                globals.push(var_initial_value(v.clone()))
+                let vid = "{v.id_string()}"
+                let slot = globals.length - 1
+                var_slot[vid.clone()] = slot
+                var_is_local[vid.clone()] = false
+                var_owner[vid.clone()] = ""
+                var_name_lookup["{v.name_string()}"] = vid
         else:
-            # Sprite-local variables. `target.name_string()` read first,
-            # not last -- iterating `target.variables` below moves that
-            # field out of `target`, same partial-move caution `build_
-            # target_costumes`'s own doc comment already documents for a
-            # sibling case. An origin sprite's own instance id is its own
-            # name (identity-seeded, same convention `SoundQueue.
-            # instance_types` already established), so `local_table`/
-            # `local_var_name_lookup` are keyed by that name directly --
-            # every real sprite gets an entry here, even an empty one
-            # (zero local variables), matching this project's own "every
-            # real target is seeded, not just ones that need it" habit.
             let origin_name = "{target.name_string()}"
-            mut by_id = {=}
+            mut locals = []
             mut by_name = {=}
+            var slot = 0
             for v in target.variables:
-                by_id["{v.id_string()}"] = var_initial_value(v)
-                by_name["{v.name_string()}"] = v.id_string()
-                var_owner["{v.id_string()}"] = origin_name.clone()
-            local_table[origin_name.clone()] = by_id
+                locals.push(var_initial_value(v.clone()))
+                let vid = "{v.id_string()}"
+                var_slot[vid.clone()] = slot
+                var_is_local[vid.clone()] = true
+                var_owner[vid.clone()] = origin_name.clone()
+                by_name["{v.name_string()}"] = vid
+                slot += 1
+            local_table[origin_name.clone()] = locals
             local_var_name_lookup[origin_name] = by_name
-    # Seeds `watcher_visible` from each variable's own saved monitor
-    # entry -- a separate loop over `project.monitors`, after the
-    # `project.targets` one above (not before): different fields, so no
-    # partial-move conflict, but keeping the established "read what a
-    # later step needs before it's touched" discipline this project uses
-    # elsewhere doesn't apply here since neither loop needs the other's
-    # field. Already scope-independent -- filtered only on `m.is_
-    # variable_watcher()`, never `target.is_stage` -- so a sprite-local
-    # variable's own saved visibility was already captured here even
-    # before this round, just never read since no watcher entity existed
-    # to apply it to (see `build_variable_watchers`'s own doc comment).
     mut watcher_visible = {=}
     for m in project.monitors:
         if m.is_variable_watcher():
             watcher_visible["{m.variable_id()}"] = m.is_visible()
-    Vars(table = table, watcher_visible = watcher_visible, answer = "", ask_queue = [], ask_buffer = "", next_ask_id = 0, last_answered_id = -1, var_name_lookup = var_name_lookup, var_owner = var_owner, local_table = local_table, local_var_name_lookup = local_var_name_lookup)
+    Vars(globals = globals, local_table = local_table, var_slot = var_slot, var_is_local = var_is_local, var_owner = var_owner, watcher_visible = watcher_visible, answer = "", var_name_lookup = var_name_lookup, local_var_name_lookup = local_var_name_lookup, ask_queue = [], ask_buffer = "", next_ask_id = 0, last_answered_id = -1)
 
 def ScratchValue list_item_initial_value(Sb3List lst, int i):
     if let s = lst.item_as_number_string(i):
@@ -748,13 +764,14 @@ def {string={string=float32}} build_target_sound_durations(Sb3Project project):
         table[target_id] = by_name
     table
 
-def Block resolve_primitive(Sb3Primitive prim):
+def Block resolve_primitive(Sb3Primitive prim, VarSlots vslots):
     if let s = prim.as_number_str():
         Block(kind = BlockKind.Literal(ScratchValue.Num(ScratchNumber.from_str_owned("{s}") else ScratchNumber.from_i64(0))))
     elif let s = prim.as_text():
         Block(kind = BlockKind.Literal(ScratchValue.Str("{s}")))
     elif let var_id = prim.as_variable_id():
-        Block(kind = BlockKind.VarGet("{var_id}"))
+        let vid = "{var_id}"
+        Block(kind = BlockKind.VarGet(vslots.slot_of(vid.clone()), vslots.is_local_var(vid.clone()), vid))
     elif let name = prim.as_broadcast_name():
         # The broadcast menu's own selected value, as a plain string literal
         # -- this is what `event_broadcast`/`event_broadcastandwait`'s
@@ -810,11 +827,11 @@ let int MAX_REPORTER_DEPTH = 16
 # same `Literal(0)` every other malformed-block case in this file already
 # uses (see `resolve_stack_block`'s own fallback for a missing/unknown
 # opcode) rather than crashing.
-def Block resolve_expr_block(Sb3Target target, string block_id, int depth):
+def Block resolve_expr_block(Sb3Target target, string block_id, int depth, VarSlots vslots):
     if depth > MAX_REPORTER_DEPTH:
         return Block(kind = BlockKind.Literal(ScratchValue.Num(ScratchNumber.from_i64(0))))
     if let blk = target.get_block(block_id):
-        dispatch_reporter(target, blk, depth)
+        dispatch_reporter(target, blk, depth, vslots)
     else:
         Block(kind = BlockKind.Literal(ScratchValue.Num(ScratchNumber.from_i64(0))))
 
@@ -830,59 +847,59 @@ def Block resolve_expr_block(Sb3Target target, string block_id, int depth):
 # result is discarded, leaving nothing for the second attempt (E0382).
 # `depth` only actually increments right here, on the one real recursive
 # step into `resolve_expr_block` -- see that function's own doc comment.
-def Block resolve_input(Sb3Target target, Sb3Block blk, string input_name, int depth):
+def Block resolve_input(Sb3Target target, Sb3Block blk, string input_name, int depth, VarSlots vslots):
     if let block_id = blk.input_block_id(input_name.clone()):
-        resolve_expr_block(target, "{block_id}", depth + 1)
+        resolve_expr_block(target, "{block_id}", depth + 1, vslots)
     elif let prim = blk.input_primitive(input_name):
-        resolve_primitive(prim)
+        resolve_primitive(prim, vslots)
     else:
         Block(kind = BlockKind.Literal(ScratchValue.Num(ScratchNumber.from_i64(0))))
 
-def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
+def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth, VarSlots vslots):
     if block_opcode_is(blk, "operator_add"):
-        Block(kind = BlockKind.Add(resolve_input(target, blk, "NUM1", depth), resolve_input(target, blk, "NUM2", depth)))
+        Block(kind = BlockKind.Add(resolve_input(target, blk, "NUM1", depth, vslots), resolve_input(target, blk, "NUM2", depth, vslots)))
     elif block_opcode_is(blk, "operator_subtract"):
-        Block(kind = BlockKind.Sub(resolve_input(target, blk, "NUM1", depth), resolve_input(target, blk, "NUM2", depth)))
+        Block(kind = BlockKind.Sub(resolve_input(target, blk, "NUM1", depth, vslots), resolve_input(target, blk, "NUM2", depth, vslots)))
     elif block_opcode_is(blk, "operator_equals"):
-        Block(kind = BlockKind.Equals(resolve_input(target, blk, "OPERAND1", depth), resolve_input(target, blk, "OPERAND2", depth)))
+        Block(kind = BlockKind.Equals(resolve_input(target, blk, "OPERAND1", depth, vslots), resolve_input(target, blk, "OPERAND2", depth, vslots)))
     elif block_opcode_is(blk, "operator_gt"):
-        Block(kind = BlockKind.Gt(resolve_input(target, blk, "OPERAND1", depth), resolve_input(target, blk, "OPERAND2", depth)))
+        Block(kind = BlockKind.Gt(resolve_input(target, blk, "OPERAND1", depth, vslots), resolve_input(target, blk, "OPERAND2", depth, vslots)))
     elif block_opcode_is(blk, "operator_lt"):
-        Block(kind = BlockKind.Lt(resolve_input(target, blk, "OPERAND1", depth), resolve_input(target, blk, "OPERAND2", depth)))
+        Block(kind = BlockKind.Lt(resolve_input(target, blk, "OPERAND1", depth, vslots), resolve_input(target, blk, "OPERAND2", depth, vslots)))
     elif block_opcode_is(blk, "operator_multiply"):
-        Block(kind = BlockKind.Mul(resolve_input(target, blk, "NUM1", depth), resolve_input(target, blk, "NUM2", depth)))
+        Block(kind = BlockKind.Mul(resolve_input(target, blk, "NUM1", depth, vslots), resolve_input(target, blk, "NUM2", depth, vslots)))
     elif block_opcode_is(blk, "operator_divide"):
-        Block(kind = BlockKind.Div(resolve_input(target, blk, "NUM1", depth), resolve_input(target, blk, "NUM2", depth)))
+        Block(kind = BlockKind.Div(resolve_input(target, blk, "NUM1", depth, vslots), resolve_input(target, blk, "NUM2", depth, vslots)))
     elif block_opcode_is(blk, "operator_mod"):
-        Block(kind = BlockKind.Mod(resolve_input(target, blk, "NUM1", depth), resolve_input(target, blk, "NUM2", depth)))
+        Block(kind = BlockKind.Mod(resolve_input(target, blk, "NUM1", depth, vslots), resolve_input(target, blk, "NUM2", depth, vslots)))
     elif block_opcode_is(blk, "operator_and"):
-        Block(kind = BlockKind.And(resolve_input(target, blk, "OPERAND1", depth), resolve_input(target, blk, "OPERAND2", depth)))
+        Block(kind = BlockKind.And(resolve_input(target, blk, "OPERAND1", depth, vslots), resolve_input(target, blk, "OPERAND2", depth, vslots)))
     elif block_opcode_is(blk, "operator_or"):
-        Block(kind = BlockKind.Or(resolve_input(target, blk, "OPERAND1", depth), resolve_input(target, blk, "OPERAND2", depth)))
+        Block(kind = BlockKind.Or(resolve_input(target, blk, "OPERAND1", depth, vslots), resolve_input(target, blk, "OPERAND2", depth, vslots)))
     elif block_opcode_is(blk, "operator_not"):
-        Block(kind = BlockKind.Not(resolve_input(target, blk, "OPERAND", depth)))
+        Block(kind = BlockKind.Not(resolve_input(target, blk, "OPERAND", depth, vslots)))
     elif block_opcode_is(blk, "operator_join"):
-        Block(kind = BlockKind.Join(resolve_input(target, blk, "STRING1", depth), resolve_input(target, blk, "STRING2", depth)))
+        Block(kind = BlockKind.Join(resolve_input(target, blk, "STRING1", depth, vslots), resolve_input(target, blk, "STRING2", depth, vslots)))
     elif block_opcode_is(blk, "operator_letter_of"):
-        Block(kind = BlockKind.LetterOf(resolve_input(target, blk, "LETTER", depth), resolve_input(target, blk, "STRING", depth)))
+        Block(kind = BlockKind.LetterOf(resolve_input(target, blk, "LETTER", depth, vslots), resolve_input(target, blk, "STRING", depth, vslots)))
     elif block_opcode_is(blk, "operator_length"):
-        Block(kind = BlockKind.StringLength(resolve_input(target, blk, "STRING", depth)))
+        Block(kind = BlockKind.StringLength(resolve_input(target, blk, "STRING", depth, vslots)))
     elif block_opcode_is(blk, "operator_contains"):
-        Block(kind = BlockKind.Contains(resolve_input(target, blk, "STRING1", depth), resolve_input(target, blk, "STRING2", depth)))
+        Block(kind = BlockKind.Contains(resolve_input(target, blk, "STRING1", depth, vslots), resolve_input(target, blk, "STRING2", depth, vslots)))
     elif block_opcode_is(blk, "operator_mathop"):
         if let op = block_field_value(blk, "OPERATOR"):
-            Block(kind = BlockKind.MathOp(op, resolve_input(target, blk, "NUM", depth)))
+            Block(kind = BlockKind.MathOp(op, resolve_input(target, blk, "NUM", depth, vslots)))
         else:
             Block(kind = BlockKind.Literal(ScratchValue.Num(ScratchNumber.from_i64(0))))
     elif block_opcode_is(blk, "operator_random"):
-        Block(kind = BlockKind.Random(resolve_input(target, blk, "FROM", depth), resolve_input(target, blk, "TO", depth)))
+        Block(kind = BlockKind.Random(resolve_input(target, blk, "FROM", depth, vslots), resolve_input(target, blk, "TO", depth, vslots)))
     elif block_opcode_is(blk, "operator_round"):
         # A real, standalone block (own `NUM` input, no OPERATOR field),
         # not one of `operator_mathop`'s own dropdown values -- mapped
         # into that same `MathOp` variant with a made-up `"round"`
         # operator string rather than a whole new `BlockKind`, see that
         # variant's own `eval` case (`interpreter.br`) for why.
-        Block(kind = BlockKind.MathOp("round", resolve_input(target, blk, "NUM", depth)))
+        Block(kind = BlockKind.MathOp("round", resolve_input(target, blk, "NUM", depth, vslots)))
     elif block_opcode_is(blk, "argument_reporter_string_number"):
         if let name = block_field_value(blk, "VALUE"):
             Block(kind = BlockKind.ArgGet(name))
@@ -895,12 +912,12 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
             Block(kind = BlockKind.Literal(ScratchValue.Bool(false)))
     elif block_opcode_is(blk, "data_itemoflist"):
         if let list_id = block_field_id(blk, "LIST"):
-            Block(kind = BlockKind.ListItemAt(list_id, resolve_input(target, blk, "INDEX", depth)))
+            Block(kind = BlockKind.ListItemAt(list_id, resolve_input(target, blk, "INDEX", depth, vslots)))
         else:
             Block(kind = BlockKind.Literal(ScratchValue.Str("")))
     elif block_opcode_is(blk, "data_itemnumoflist"):
         if let list_id = block_field_id(blk, "LIST"):
-            Block(kind = BlockKind.ListItemNum(list_id, resolve_input(target, blk, "ITEM", depth)))
+            Block(kind = BlockKind.ListItemNum(list_id, resolve_input(target, blk, "ITEM", depth, vslots)))
         else:
             Block(kind = BlockKind.Literal(ScratchValue.Num(ScratchNumber.from_i64(0))))
     elif block_opcode_is(blk, "data_lengthoflist"):
@@ -910,7 +927,7 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
             Block(kind = BlockKind.Literal(ScratchValue.Num(ScratchNumber.from_i64(0))))
     elif block_opcode_is(blk, "data_listcontainsitem"):
         if let list_id = block_field_id(blk, "LIST"):
-            Block(kind = BlockKind.ListContains(list_id, resolve_input(target, blk, "ITEM", depth)))
+            Block(kind = BlockKind.ListContains(list_id, resolve_input(target, blk, "ITEM", depth, vslots)))
         else:
             Block(kind = BlockKind.Literal(ScratchValue.Bool(false)))
     # Sensing: almost every block in this category needs infrastructure this
@@ -952,7 +969,7 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
         # `sensing_keypressed` functionality (the old comment here
         # wrongly assumed sb3 projects *always* compact this shadow),
         # not just a new opcode to add.
-        Block(kind = BlockKind.KeyPressed(resolve_input(target, blk, "KEY_OPTION", depth)))
+        Block(kind = BlockKind.KeyPressed(resolve_input(target, blk, "KEY_OPTION", depth, vslots)))
     elif block_opcode_is(blk, "sensing_keyoptions"):
         if let key = block_field_value(blk, "KEY_OPTION"):
             Block(kind = BlockKind.Literal(ScratchValue.Str(key)))
@@ -968,9 +985,9 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
         # sprite name) -- same shape as `sensing_keypressed`'s KEY_OPTION
         # above, `resolve_input` already handles it generically *when* the
         # shadow is compacted into an inline primitive.
-        Block(kind = BlockKind.Touching(resolve_input(target, blk, "TOUCHINGOBJECTMENU", depth)))
+        Block(kind = BlockKind.Touching(resolve_input(target, blk, "TOUCHINGOBJECTMENU", depth, vslots)))
     elif block_opcode_is(blk, "sensing_touchingcolor"):
-        Block(kind = BlockKind.TouchingColor(resolve_input(target, blk, "COLOR", depth)))
+        Block(kind = BlockKind.TouchingColor(resolve_input(target, blk, "COLOR", depth, vslots)))
     elif block_opcode_is(blk, "sensing_touchingobjectmenu"):
         # Real projects fetched to validate this project end to end do
         # reference this shadow as a genuine block (not always inlined --
@@ -1001,7 +1018,7 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
         # name -- no "_edge_" case here, unlike TOUCHINGOBJECTMENU) --
         # same shape as `sensing_touchingobject`'s own TOUCHINGOBJECTMENU
         # just above.
-        Block(kind = BlockKind.DistanceTo(resolve_input(target, blk, "DISTANCETOMENU", depth)))
+        Block(kind = BlockKind.DistanceTo(resolve_input(target, blk, "DISTANCETOMENU", depth, vslots)))
     elif block_opcode_is(blk, "sensing_distancetomenu"):
         # Same real-block-not-always-inlined shape as `sensing_
         # touchingobjectmenu` above.
@@ -1013,7 +1030,7 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
         # PROPERTY is a plain field (a dropdown, not an expr) -- see
         # `BlockKind::SensingOf`'s own doc comment for what it can hold.
         let property = block_field_value(blk, "PROPERTY") else ""
-        Block(kind = BlockKind.SensingOf(resolve_input(target, blk, "OBJECT", depth), property))
+        Block(kind = BlockKind.SensingOf(resolve_input(target, blk, "OBJECT", depth, vslots), property))
     elif block_opcode_is(blk, "sensing_of_object_menu"):
         # Same real-block-not-always-inlined shape as every other menu
         # shadow this session -- `sensing_of`'s own OBJECT field. Default
@@ -1134,21 +1151,23 @@ def Block dispatch_reporter(Sb3Target target, Sb3Block blk, int depth):
 
 # Resolves a C-block's substack (`SUBSTACK` input -- always a real block
 # chain, never an inline primitive) into a `[Block]` body.
-def [Block] resolve_substack(Sb3Target target, Sb3Block blk, string input_name, mut {string=bool} seen, int depth):
+def [Block] resolve_substack(Sb3Target target, Sb3Block blk, string input_name, mut {string=bool} seen, int depth, VarSlots vslots):
     if let sub_id = blk.input_block_id(input_name):
-        resolve_stack_in(target, "{sub_id}", seen, depth + 1)
+        resolve_stack_in(target, "{sub_id}", seen, depth + 1, vslots)
     else:
         []
 
-def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} seen, int depth):
+def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} seen, int depth, VarSlots vslots):
     if block_opcode_is(blk, "data_setvariableto"):
         if let var_id = block_field_id(blk, "VARIABLE"):
-            Block(kind = BlockKind.SetVar("{var_id}", resolve_input(target, blk, "VALUE", 0)))
+            let vid = "{var_id}"
+            Block(kind = BlockKind.SetVar(vslots.slot_of(vid.clone()), vslots.is_local_var(vid.clone()), vid, resolve_input(target, blk, "VALUE", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "data_changevariableby"):
         if let var_id = block_field_id(blk, "VARIABLE"):
-            Block(kind = BlockKind.ChangeVar("{var_id}", resolve_input(target, blk, "VALUE", 0)))
+            let vid = "{var_id}"
+            Block(kind = BlockKind.ChangeVar(vslots.slot_of(vid.clone()), vslots.is_local_var(vid.clone()), vid, resolve_input(target, blk, "VALUE", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "data_showvariable"):
@@ -1173,12 +1192,12 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "data_addtolist"):
         if let list_id = block_field_id(blk, "LIST"):
-            Block(kind = BlockKind.ListAdd(list_id, resolve_input(target, blk, "ITEM", 0)))
+            Block(kind = BlockKind.ListAdd(list_id, resolve_input(target, blk, "ITEM", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "data_deleteoflist"):
         if let list_id = block_field_id(blk, "LIST"):
-            Block(kind = BlockKind.ListDeleteAt(list_id, resolve_input(target, blk, "INDEX", 0)))
+            Block(kind = BlockKind.ListDeleteAt(list_id, resolve_input(target, blk, "INDEX", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "data_deletealloflist"):
@@ -1188,67 +1207,67 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "data_insertatlist"):
         if let list_id = block_field_id(blk, "LIST"):
-            Block(kind = BlockKind.ListInsertAt(list_id, resolve_input(target, blk, "INDEX", 0), resolve_input(target, blk, "ITEM", 0)))
+            Block(kind = BlockKind.ListInsertAt(list_id, resolve_input(target, blk, "INDEX", 0, vslots), resolve_input(target, blk, "ITEM", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "data_replaceitemoflist"):
         if let list_id = block_field_id(blk, "LIST"):
-            Block(kind = BlockKind.ListReplaceAt(list_id, resolve_input(target, blk, "INDEX", 0), resolve_input(target, blk, "ITEM", 0)))
+            Block(kind = BlockKind.ListReplaceAt(list_id, resolve_input(target, blk, "INDEX", 0, vslots), resolve_input(target, blk, "ITEM", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "event_broadcast"):
-        Block(kind = BlockKind.Broadcast(resolve_input(target, blk, "BROADCAST_INPUT", 0)))
+        Block(kind = BlockKind.Broadcast(resolve_input(target, blk, "BROADCAST_INPUT", 0, vslots)))
     elif block_opcode_is(blk, "event_broadcastandwait"):
-        Block(kind = BlockKind.BroadcastAndWait(resolve_input(target, blk, "BROADCAST_INPUT", 0)))
+        Block(kind = BlockKind.BroadcastAndWait(resolve_input(target, blk, "BROADCAST_INPUT", 0, vslots)))
     elif block_opcode_is(blk, "control_repeat"):
-        Block(kind = BlockKind.Repeat(resolve_input(target, blk, "TIMES", 0), resolve_substack(target, blk, "SUBSTACK", seen, depth)))
+        Block(kind = BlockKind.Repeat(resolve_input(target, blk, "TIMES", 0, vslots), resolve_substack(target, blk, "SUBSTACK", seen, depth, vslots)))
     elif block_opcode_is(blk, "control_repeat_until"):
-        Block(kind = BlockKind.RepeatUntil(resolve_input(target, blk, "CONDITION", 0), resolve_substack(target, blk, "SUBSTACK", seen, depth)))
+        Block(kind = BlockKind.RepeatUntil(resolve_input(target, blk, "CONDITION", 0, vslots), resolve_substack(target, blk, "SUBSTACK", seen, depth, vslots)))
     elif block_opcode_is(blk, "control_if"):
-        Block(kind = BlockKind.If(resolve_input(target, blk, "CONDITION", 0), resolve_substack(target, blk, "SUBSTACK", seen, depth)))
+        Block(kind = BlockKind.If(resolve_input(target, blk, "CONDITION", 0, vslots), resolve_substack(target, blk, "SUBSTACK", seen, depth, vslots)))
     elif block_opcode_is(blk, "control_if_else"):
-        Block(kind = BlockKind.IfElse(resolve_input(target, blk, "CONDITION", 0), resolve_substack(target, blk, "SUBSTACK", seen, depth), resolve_substack(target, blk, "SUBSTACK2", seen, depth)))
+        Block(kind = BlockKind.IfElse(resolve_input(target, blk, "CONDITION", 0, vslots), resolve_substack(target, blk, "SUBSTACK", seen, depth, vslots), resolve_substack(target, blk, "SUBSTACK2", seen, depth, vslots)))
     elif block_opcode_is(blk, "control_stop"):
         if let option = block_field_value(blk, "STOP_OPTION"):
             Block(kind = BlockKind.Stop(option))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "control_wait"):
-        Block(kind = BlockKind.Wait(resolve_input(target, blk, "DURATION", 0)))
+        Block(kind = BlockKind.Wait(resolve_input(target, blk, "DURATION", 0, vslots)))
     elif block_opcode_is(blk, "control_forever"):
-        Block(kind = BlockKind.Forever(resolve_substack(target, blk, "SUBSTACK", seen, depth)))
+        Block(kind = BlockKind.Forever(resolve_substack(target, blk, "SUBSTACK", seen, depth, vslots)))
     elif block_opcode_is(blk, "control_wait_until"):
-        Block(kind = BlockKind.WaitUntil(resolve_input(target, blk, "CONDITION", 0)))
+        Block(kind = BlockKind.WaitUntil(resolve_input(target, blk, "CONDITION", 0, vslots)))
     elif block_opcode_is(blk, "control_create_clone_of"):
         # CLONE_OPTION is a menu-shadow input (`control_create_clone_of_
         # menu`), same compaction-to-inline-primitive shape as `motion_
         # goto`'s TO -- `resolve_input` already handles it with no
         # opcode-specific parsing needed.
-        Block(kind = BlockKind.CreateCloneOf(resolve_input(target, blk, "CLONE_OPTION", 0)))
+        Block(kind = BlockKind.CreateCloneOf(resolve_input(target, blk, "CLONE_OPTION", 0, vslots)))
     elif block_opcode_is(blk, "control_delete_this_clone"):
         Block(kind = BlockKind.DeleteThisClone)
     elif block_opcode_is(blk, "procedures_call"):
         if let proccode = blk.mutation_proc_code():
             mut arg_exprs = []
             for arg_id in blk.mutation_argument_ids():
-                arg_exprs.push(resolve_input(target, blk, "{arg_id}", 0))
+                arg_exprs.push(resolve_input(target, blk, "{arg_id}", 0, vslots))
             Block(kind = BlockKind.ProcCall("{proccode}", arg_exprs))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "motion_movesteps"):
-        Block(kind = BlockKind.MoveSteps(resolve_input(target, blk, "STEPS", 0)))
+        Block(kind = BlockKind.MoveSteps(resolve_input(target, blk, "STEPS", 0, vslots)))
     elif block_opcode_is(blk, "motion_turnright"):
-        Block(kind = BlockKind.TurnRight(resolve_input(target, blk, "DEGREES", 0)))
+        Block(kind = BlockKind.TurnRight(resolve_input(target, blk, "DEGREES", 0, vslots)))
     elif block_opcode_is(blk, "motion_turnleft"):
-        Block(kind = BlockKind.TurnLeft(resolve_input(target, blk, "DEGREES", 0)))
+        Block(kind = BlockKind.TurnLeft(resolve_input(target, blk, "DEGREES", 0, vslots)))
     elif block_opcode_is(blk, "motion_pointindirection"):
-        Block(kind = BlockKind.PointInDirection(resolve_input(target, blk, "DIRECTION", 0)))
+        Block(kind = BlockKind.PointInDirection(resolve_input(target, blk, "DIRECTION", 0, vslots)))
     elif block_opcode_is(blk, "motion_gotoxy"):
-        Block(kind = BlockKind.GotoXY(resolve_input(target, blk, "X", 0), resolve_input(target, blk, "Y", 0)))
+        Block(kind = BlockKind.GotoXY(resolve_input(target, blk, "X", 0, vslots), resolve_input(target, blk, "Y", 0, vslots)))
     elif block_opcode_is(blk, "motion_glidesecstoxy"):
-        Block(kind = BlockKind.GlideSecsToXY(resolve_input(target, blk, "SECS", 0), resolve_input(target, blk, "X", 0), resolve_input(target, blk, "Y", 0)))
+        Block(kind = BlockKind.GlideSecsToXY(resolve_input(target, blk, "SECS", 0, vslots), resolve_input(target, blk, "X", 0, vslots), resolve_input(target, blk, "Y", 0, vslots)))
     elif block_opcode_is(blk, "motion_glideto"):
-        Block(kind = BlockKind.GlideTo(resolve_input(target, blk, "SECS", 0), resolve_input(target, blk, "TO", 0)))
+        Block(kind = BlockKind.GlideTo(resolve_input(target, blk, "SECS", 0, vslots), resolve_input(target, blk, "TO", 0, vslots)))
     elif block_opcode_is(blk, "motion_ifonedgebounce"):
         Block(kind = BlockKind.IfOnEdgeBounce)
     elif block_opcode_is(blk, "motion_setrotationstyle"):
@@ -1257,27 +1276,27 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
         else:
             Block(kind = BlockKind.SetRotationStyle("all around"))
     elif block_opcode_is(blk, "motion_goto"):
-        Block(kind = BlockKind.GoTo(resolve_input(target, blk, "TO", 0)))
+        Block(kind = BlockKind.GoTo(resolve_input(target, blk, "TO", 0, vslots)))
     elif block_opcode_is(blk, "motion_pointtowards"):
-        Block(kind = BlockKind.PointTowards(resolve_input(target, blk, "TOWARDS", 0)))
+        Block(kind = BlockKind.PointTowards(resolve_input(target, blk, "TOWARDS", 0, vslots)))
     elif block_opcode_is(blk, "motion_changexby"):
-        Block(kind = BlockKind.ChangeXBy(resolve_input(target, blk, "DX", 0)))
+        Block(kind = BlockKind.ChangeXBy(resolve_input(target, blk, "DX", 0, vslots)))
     elif block_opcode_is(blk, "motion_setx"):
-        Block(kind = BlockKind.SetX(resolve_input(target, blk, "X", 0)))
+        Block(kind = BlockKind.SetX(resolve_input(target, blk, "X", 0, vslots)))
     elif block_opcode_is(blk, "motion_changeyby"):
-        Block(kind = BlockKind.ChangeYBy(resolve_input(target, blk, "DY", 0)))
+        Block(kind = BlockKind.ChangeYBy(resolve_input(target, blk, "DY", 0, vslots)))
     elif block_opcode_is(blk, "motion_sety"):
-        Block(kind = BlockKind.SetY(resolve_input(target, blk, "Y", 0)))
+        Block(kind = BlockKind.SetY(resolve_input(target, blk, "Y", 0, vslots)))
     elif block_opcode_is(blk, "sound_play"):
         # SOUND_MENU is an *input* (a menu-shadow block, `sound_sounds_menu`)
         # -- same compaction-to-inline-primitive shape as `sensing_
         # keypressed`'s KEY_OPTION, so `resolve_input` already handles it
         # with no opcode-specific parsing needed (see that opcode's own
         # comment in dispatch_reporter).
-        Block(kind = BlockKind.PlaySound(resolve_input(target, blk, "SOUND_MENU", 0)))
+        Block(kind = BlockKind.PlaySound(resolve_input(target, blk, "SOUND_MENU", 0, vslots)))
     elif block_opcode_is(blk, "sound_playuntildone"):
         # Same SOUND_MENU menu-shadow shape as `sound_play` just above.
-        Block(kind = BlockKind.PlayUntilDone(resolve_input(target, blk, "SOUND_MENU", 0)))
+        Block(kind = BlockKind.PlayUntilDone(resolve_input(target, blk, "SOUND_MENU", 0, vslots)))
     elif block_opcode_is(blk, "sound_stopallsounds"):
         Block(kind = BlockKind.StopAllSounds)
     elif block_opcode_is(blk, "sensing_resettimer"):
@@ -1298,39 +1317,39 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
     elif block_opcode_is(blk, "pen_penUp"):
         Block(kind = BlockKind.PenUp)
     elif block_opcode_is(blk, "pen_setPenColorToColor"):
-        Block(kind = BlockKind.SetPenColorToColor(resolve_input(target, blk, "COLOR", 0)))
+        Block(kind = BlockKind.SetPenColorToColor(resolve_input(target, blk, "COLOR", 0, vslots)))
     elif block_opcode_is(blk, "pen_changePenColorParamBy"):
         # COLOR_PARAM is a plain field ("color"/"saturation"/"brightness"/
         # "transparency", real scratch-vm's own lowercase `ColorParam`
         # enum values, confirmed against source), not a menu-shadow input
         # -- same shape `WHENGREATERTHANMENU` already established.
         if let param = block_field_value(blk, "COLOR_PARAM"):
-            Block(kind = BlockKind.ChangePenColorParamBy(param, resolve_input(target, blk, "VALUE", 0)))
+            Block(kind = BlockKind.ChangePenColorParamBy(param, resolve_input(target, blk, "VALUE", 0, vslots)))
         else:
-            Block(kind = BlockKind.ChangePenColorParamBy("color", resolve_input(target, blk, "VALUE", 0)))
+            Block(kind = BlockKind.ChangePenColorParamBy("color", resolve_input(target, blk, "VALUE", 0, vslots)))
     elif block_opcode_is(blk, "pen_setPenColorParamTo"):
         if let param = block_field_value(blk, "COLOR_PARAM"):
-            Block(kind = BlockKind.SetPenColorParamTo(param, resolve_input(target, blk, "VALUE", 0)))
+            Block(kind = BlockKind.SetPenColorParamTo(param, resolve_input(target, blk, "VALUE", 0, vslots)))
         else:
-            Block(kind = BlockKind.SetPenColorParamTo("color", resolve_input(target, blk, "VALUE", 0)))
+            Block(kind = BlockKind.SetPenColorParamTo("color", resolve_input(target, blk, "VALUE", 0, vslots)))
     elif block_opcode_is(blk, "pen_changePenSizeBy"):
-        Block(kind = BlockKind.ChangePenSizeBy(resolve_input(target, blk, "SIZE", 0)))
+        Block(kind = BlockKind.ChangePenSizeBy(resolve_input(target, blk, "SIZE", 0, vslots)))
     elif block_opcode_is(blk, "pen_setPenSizeTo"):
-        Block(kind = BlockKind.SetPenSizeTo(resolve_input(target, blk, "SIZE", 0)))
+        Block(kind = BlockKind.SetPenSizeTo(resolve_input(target, blk, "SIZE", 0, vslots)))
     elif block_opcode_is(blk, "pen_setPenHueToNumber"):
-        Block(kind = BlockKind.SetPenHueToNumber(resolve_input(target, blk, "HUE", 0)))
+        Block(kind = BlockKind.SetPenHueToNumber(resolve_input(target, blk, "HUE", 0, vslots)))
     elif block_opcode_is(blk, "pen_changePenHueBy"):
-        Block(kind = BlockKind.ChangePenHueBy(resolve_input(target, blk, "HUE", 0)))
+        Block(kind = BlockKind.ChangePenHueBy(resolve_input(target, blk, "HUE", 0, vslots)))
     elif block_opcode_is(blk, "pen_setPenShadeToNumber"):
-        Block(kind = BlockKind.SetPenShadeToNumber(resolve_input(target, blk, "SHADE", 0)))
+        Block(kind = BlockKind.SetPenShadeToNumber(resolve_input(target, blk, "SHADE", 0, vslots)))
     elif block_opcode_is(blk, "pen_changePenShadeBy"):
-        Block(kind = BlockKind.ChangePenShadeBy(resolve_input(target, blk, "SHADE", 0)))
+        Block(kind = BlockKind.ChangePenShadeBy(resolve_input(target, blk, "SHADE", 0, vslots)))
     elif block_opcode_is(blk, "pen_stamp"):
         Block(kind = BlockKind.Stamp)
     elif block_opcode_is(blk, "sound_setvolumeto"):
-        Block(kind = BlockKind.SetVolumeTo(resolve_input(target, blk, "VOLUME", 0)))
+        Block(kind = BlockKind.SetVolumeTo(resolve_input(target, blk, "VOLUME", 0, vslots)))
     elif block_opcode_is(blk, "sound_changevolumeby"):
-        Block(kind = BlockKind.ChangeVolumeBy(resolve_input(target, blk, "VOLUME", 0)))
+        Block(kind = BlockKind.ChangeVolumeBy(resolve_input(target, blk, "VOLUME", 0, vslots)))
     elif block_opcode_is(blk, "sound_seteffectto"):
         # EFFECT is a real field ("PITCH"/"PAN", confirmed uppercase
         # against a real tracked project's own raw JSON) -- kept as-is,
@@ -1339,7 +1358,7 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
         # `"PITCH"` (no reason to normalize casing for a field this
         # project never actually re-derives from user-typed text).
         if let effect = block_field_value(blk, "EFFECT"):
-            Block(kind = BlockKind.SetSoundEffectTo(effect, resolve_input(target, blk, "VALUE", 0)))
+            Block(kind = BlockKind.SetSoundEffectTo(effect, resolve_input(target, blk, "VALUE", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "sound_changeeffectby"):
@@ -1347,7 +1366,7 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
         # blocks source: `sound_changeeffectby`'s own input is also named
         # VALUE, unlike `looks_changeeffectby`'s own CHANGE.
         if let effect = block_field_value(blk, "EFFECT"):
-            Block(kind = BlockKind.ChangeSoundEffectBy(effect, resolve_input(target, blk, "VALUE", 0)))
+            Block(kind = BlockKind.ChangeSoundEffectBy(effect, resolve_input(target, blk, "VALUE", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "sound_cleareffects"):
@@ -1364,35 +1383,35 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
         # own catch-all no-op, so the whole script ran straight through
         # `ask and wait` as if it wasn't there (never pausing, `answer`
         # never touched) instead of actually pausing on it.
-        Block(kind = BlockKind.AskAndWait(resolve_input(target, blk, "QUESTION", 0)))
+        Block(kind = BlockKind.AskAndWait(resolve_input(target, blk, "QUESTION", 0, vslots)))
     elif block_opcode_is(blk, "looks_say"):
         # MESSAGE is a real *input* (any reporter/literal can be plugged
         # in, unlike KEY_OPTION/SOUND_MENU's menu-shadow shape) --
         # `resolve_input` already handles this generically.
-        Block(kind = BlockKind.Say(resolve_input(target, blk, "MESSAGE", 0)))
+        Block(kind = BlockKind.Say(resolve_input(target, blk, "MESSAGE", 0, vslots)))
     elif block_opcode_is(blk, "looks_think"):
-        Block(kind = BlockKind.Think(resolve_input(target, blk, "MESSAGE", 0)))
+        Block(kind = BlockKind.Think(resolve_input(target, blk, "MESSAGE", 0, vslots)))
     elif block_opcode_is(blk, "looks_sayforsecs"):
         # The real pausable scheduler (see `step_thread`'s own doc
         # comment) makes this buildable for real now, the same
         # `WaitingUntil`-shaped-frame-resuming-on-real-completion shape
         # `control_wait` already uses -- noted as a future follow-up when
         # `looks_say`/`looks_think` first landed, done here.
-        Block(kind = BlockKind.SayForSecs(resolve_input(target, blk, "MESSAGE", 0), resolve_input(target, blk, "SECS", 0)))
+        Block(kind = BlockKind.SayForSecs(resolve_input(target, blk, "MESSAGE", 0, vslots), resolve_input(target, blk, "SECS", 0, vslots)))
     elif block_opcode_is(blk, "looks_thinkforsecs"):
-        Block(kind = BlockKind.ThinkForSecs(resolve_input(target, blk, "MESSAGE", 0), resolve_input(target, blk, "SECS", 0)))
+        Block(kind = BlockKind.ThinkForSecs(resolve_input(target, blk, "MESSAGE", 0, vslots), resolve_input(target, blk, "SECS", 0, vslots)))
     elif block_opcode_is(blk, "looks_show"):
         Block(kind = BlockKind.Show)
     elif block_opcode_is(blk, "looks_hide"):
         Block(kind = BlockKind.Hide)
     elif block_opcode_is(blk, "looks_setsizeto"):
-        Block(kind = BlockKind.SetSizeTo(resolve_input(target, blk, "SIZE", 0)))
+        Block(kind = BlockKind.SetSizeTo(resolve_input(target, blk, "SIZE", 0, vslots)))
     elif block_opcode_is(blk, "looks_changesizeby"):
-        Block(kind = BlockKind.ChangeSizeBy(resolve_input(target, blk, "CHANGE", 0)))
+        Block(kind = BlockKind.ChangeSizeBy(resolve_input(target, blk, "CHANGE", 0, vslots)))
     elif block_opcode_is(blk, "looks_switchcostumeto"):
-        Block(kind = BlockKind.SwitchCostumeTo(resolve_input(target, blk, "COSTUME", 0)))
+        Block(kind = BlockKind.SwitchCostumeTo(resolve_input(target, blk, "COSTUME", 0, vslots)))
     elif block_opcode_is(blk, "looks_switchbackdropto"):
-        Block(kind = BlockKind.SwitchBackdropTo(resolve_input(target, blk, "BACKDROP", 0)))
+        Block(kind = BlockKind.SwitchBackdropTo(resolve_input(target, blk, "BACKDROP", 0, vslots)))
     elif block_opcode_is(blk, "looks_switchbackdroptoandwait"):
         # Same BACKDROP input name/shape as `looks_switchbackdropto` just
         # above (confirmed against real scratch-vm source -- `args.
@@ -1400,7 +1419,7 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
         # variant purely so `exec_simple` can give it its own real "and
         # wait" semantics, same reasoning `event_broadcastandwait` already
         # established alongside plain `event_broadcast`.
-        Block(kind = BlockKind.SwitchBackdropToAndWait(resolve_input(target, blk, "BACKDROP", 0)))
+        Block(kind = BlockKind.SwitchBackdropToAndWait(resolve_input(target, blk, "BACKDROP", 0, vslots)))
     elif block_opcode_is(blk, "looks_nextcostume"):
         Block(kind = BlockKind.NextCostume)
     elif block_opcode_is(blk, "looks_nextbackdrop"):
@@ -1413,12 +1432,12 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
         # graphic-effect case, if one's ever added) only ever has to
         # match one casing.
         if let effect = block_field_value(blk, "EFFECT"):
-            Block(kind = BlockKind.SetGraphicEffectTo(effect.toLower(), resolve_input(target, blk, "VALUE", 0)))
+            Block(kind = BlockKind.SetGraphicEffectTo(effect.toLower(), resolve_input(target, blk, "VALUE", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "looks_changeeffectby"):
         if let effect = block_field_value(blk, "EFFECT"):
-            Block(kind = BlockKind.ChangeGraphicEffectBy(effect.toLower(), resolve_input(target, blk, "CHANGE", 0)))
+            Block(kind = BlockKind.ChangeGraphicEffectBy(effect.toLower(), resolve_input(target, blk, "CHANGE", 0, vslots)))
         else:
             Block(kind = BlockKind.Seq([]))
     elif block_opcode_is(blk, "looks_cleargraphiceffects"):
@@ -1436,7 +1455,7 @@ def Block resolve_stack_block(Sb3Target target, Sb3Block blk, mut {string=bool} 
         # shape as `looks_gotofrontback`'s own FRONT_BACK just above; NUM
         # is a plain numeric expr.
         if let which = block_field_value(blk, "FORWARD_BACKWARD"):
-            Block(kind = BlockKind.GoForwardBackwardLayers(resolve_input(target, blk, "NUM", 0), which.toLower()))
+            Block(kind = BlockKind.GoForwardBackwardLayers(resolve_input(target, blk, "NUM", 0, vslots), which.toLower()))
         else:
             Block(kind = BlockKind.Seq([]))
     else:
@@ -1479,9 +1498,9 @@ let int MAX_SUBSTACK_DEPTH = 16
 # (a DAG -- `if/else` with both branches pointing at the same next block,
 # chained n deep, costs 2^n resolutions otherwise) is cut off after the first
 # visit, keeping the work linear in the number of blocks.
-def [Block] resolve_stack(Sb3Target target, string start_id):
+def [Block] resolve_stack(Sb3Target target, string start_id, VarSlots vslots):
     mut seen = {=}
-    resolve_stack_in(target, start_id, seen, 0)
+    resolve_stack_in(target, start_id, seen, 0, vslots)
 
 # Walks a block chain by `next` pointers starting at `start_id`, converting
 # each into our Block AST -- the whole point of the lazy id-based linking
@@ -1492,7 +1511,7 @@ def [Block] resolve_stack(Sb3Target target, string start_id):
 # `seen` also guards against a hand-forged `next` chain that cycles back on
 # itself (an infinite loop / OOM otherwise). Breaking out keeps whatever was
 # already resolved.
-def [Block] resolve_stack_in(Sb3Target target, string start_id, mut {string=bool} seen, int depth):
+def [Block] resolve_stack_in(Sb3Target target, string start_id, mut {string=bool} seen, int depth, VarSlots vslots):
     mut result = []
     if depth > MAX_SUBSTACK_DEPTH:
         return result
@@ -1502,7 +1521,7 @@ def [Block] resolve_stack_in(Sb3Target target, string start_id, mut {string=bool
         if already_seen:
             break
         seen[current.clone()] = true
-        result.push(resolve_stack_block(target, blk.clone(), seen, depth))
+        result.push(resolve_stack_block(target, blk.clone(), seen, depth, vslots))
         if let nxt = blk.next_id():
             current = "{nxt}"
         else:
@@ -1522,6 +1541,7 @@ def [Block] resolve_stack_in(Sb3Target target, string start_id, mut {string=bool
 # matter in a small single-sprite project like Fibonacci, and is a
 # documented, deliberate Phase 1 limitation, not a hidden footgun).
 def ProcTable build_procs(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut procs = {=}
     for target in project.targets:
         for blk in target.all_blocks():
@@ -1534,7 +1554,7 @@ def ProcTable build_procs(Sb3Project project):
                                 names.push("{n}")
                             var body = []
                             if let start = blk.next_id():
-                                body = resolve_stack(target.clone(), "{start}")
+                                body = resolve_stack(target.clone(), "{start}", vslots.clone())
                             procs["{proccode}"] = Proc(param_names = names, body = body, warp = proto.mutation_warp())
     ProcTable(table = procs)
 
@@ -1563,12 +1583,13 @@ def ProcTable build_procs(Sb3Project project):
 # `PendingThreads.queue` already supports many concurrent threads, the
 # same way broadcasts/hats/clone-spawned threads already coexist.
 def [ReceiverScript] build_greenflag_scripts(Sb3Project project):
+    let vslots = build_var_slots(project.clone())
     mut scripts = []
     for target in project.targets:
         for blk in target.all_blocks():
             if block_opcode_is(blk.clone(), "event_whenflagclicked"):
                 if let start = blk.next_id():
-                    let body = resolve_stack(target.clone(), "{start}")
+                    let body = resolve_stack(target.clone(), "{start}", vslots.clone())
                     scripts.push(ReceiverScript(target_id = "{target.name_string()}", body = body))
     scripts
 
