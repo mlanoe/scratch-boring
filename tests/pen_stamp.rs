@@ -33,7 +33,7 @@
 //! right, bottom-left -> top-left, bottom-right -> bottom-left of the
 //! *displayed*, rotated result.
 
-use scratch_boring::render_stamp_for_test;
+use scratch_boring::{render_stamp_for_test, render_stamp_with_center_for_test};
 
 fn pixel_at(data: &[u8], px: u32, py: u32) -> [u8; 4] {
     let i = ((py * 480 + px) * 4) as usize;
@@ -93,4 +93,33 @@ fn a_rotated_stamp_puts_each_source_corner_in_the_real_rotated_position() {
     assert_eq!(pixel_at(&data, 240, 180), green, "top-right source pixel should land bottom-right after a 90-degree clockwise turn");
     assert_eq!(pixel_at(&data, 239, 179), blue, "bottom-left source pixel should land top-left after a 90-degree clockwise turn");
     assert_eq!(pixel_at(&data, 239, 180), yellow, "bottom-right source pixel should land bottom-left after a 90-degree clockwise turn");
+}
+
+#[test]
+fn an_off_center_stamp_rotates_around_its_rotation_center() {
+    let mut pixels = Vec::new();
+    for _ in 0..(4 * 2) {
+        pixels.extend_from_slice(&[255u8, 0, 0, 255]);
+    }
+    // Pivot at left edge (center_x = 0, center_y = 1): unrotated spans x in [0, 4], y in [-1, 1]
+    let unrotated = render_stamp_with_center_for_test(0.0, 0.0, 90.0, "all around".into(), 0.0, pixels.clone(), 4.0, 2.0, 4.0, 2.0, 0.0, 1.0);
+    assert_eq!(pixel_at(&unrotated, 243, 180), [255, 0, 0, 255], "right tip of off-center sprite should be at world +3.5");
+    assert_eq!(pixel_at(&unrotated, 238, 180), [0, 0, 0, 0], "left of pivot should be empty");
+
+    // Facing down (direction = 180 -> -90 deg): arm rotates around pivot to y in [-4, 0], x in [-1, 1]
+    let rotated = render_stamp_with_center_for_test(0.0, 0.0, 180.0, "all around".into(), 0.0, pixels.clone(), 4.0, 2.0, 4.0, 2.0, 0.0, 1.0);
+    assert_eq!(pixel_at(&rotated, 240, 183), [255, 0, 0, 255], "rotated arm should extend to world y = -3.5");
+    assert_eq!(pixel_at(&rotated, 243, 180), [0, 0, 0, 0], "old unrotated tip should now be empty");
+}
+
+#[test]
+fn an_off_center_stamp_with_left_right_flip_mirrors_around_rotation_center() {
+    let mut pixels = Vec::new();
+    for _ in 0..(4 * 2) {
+        pixels.extend_from_slice(&[255u8, 0, 0, 255]);
+    }
+    // Facing left (-90) with left-right style mirrors around pivot (0, 0): spans x in [-4, 0]
+    let flipped = render_stamp_with_center_for_test(0.0, 0.0, -90.0, "left-right".into(), 0.0, pixels, 4.0, 2.0, 4.0, 2.0, 0.0, 1.0);
+    assert_eq!(pixel_at(&flipped, 236, 180), [255, 0, 0, 255], "flipped arm should extend to world x = -3.5");
+    assert_eq!(pixel_at(&flipped, 241, 180), [0, 0, 0, 0], "positive x side of pivot should be empty when flipped");
 }

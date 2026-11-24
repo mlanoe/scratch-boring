@@ -372,7 +372,7 @@ def CostumeDim? costume_pixel_dims(string sb3Path, Sb3Costume costume):
     guard let bytes = bytesOpt else return nil
     guard let dims_tuple = png_dimensions(bytes) else return nil
     let (w, h) = dims_tuple
-    CostumeDim(width = w as float32, height = h as float32)
+    CostumeDim(width = w as float32, height = h as float32, center_x = (w as float32) / 2.0, center_y = (h as float32) / 2.0)
 
 # Builds `TargetCostumeDims` for every target/costume in `project` --
 # called once at link time (`setup_scratch_project`'s Startup system and
@@ -411,9 +411,9 @@ pub def TargetCostumeDims build_target_costume_dims(string sb3Path, Sb3Project p
             let costume = target.costumes[i]
             let resolution = (costume.bitmap_resolution else 1.0) as float32
             if let raw = costume_pixel_dims(sb3Path.clone(), costume):
-                dims.push(CostumeDim(width = raw.width / resolution, height = raw.height / resolution))
+                dims.push(CostumeDim(width = raw.width / resolution, height = raw.height / resolution, center_x = (costume.rotation_center_x as float32) / resolution, center_y = (costume.rotation_center_y as float32) / resolution))
             else:
-                dims.push(CostumeDim(width = 40.0, height = 40.0))
+                dims.push(CostumeDim(width = 40.0, height = 40.0, center_x = 20.0, center_y = 20.0))
             i += 1
         table[target_id] = dims
     TargetCostumeDims(table = table)

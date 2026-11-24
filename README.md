@@ -34,9 +34,10 @@ without screen refresh," used by custom blocks) is honored — a warp-flagged ca
 own loops skip yielding entirely (bounded by a 1,000,000-iteration safety cap so a
 genuinely infinite `forever` inside a warp call still eventually yields rather than
 hanging). `broadcast` is fire-and-forget (receivers start on the next tick);
-`broadcast and wait` genuinely drives its receiver(s) to completion synchronously
-before continuing (a receiver that doesn't finish within a bounded iteration cap is
-abandoned rather than truly awaited — a documented gap). Every `when green flag
+`broadcast and wait` steps its receiver(s) immediately and, if any receiver
+yields (e.g. `wait`, `repeat`, `forever`, `glide`, `ask`), parks the calling
+thread on a `WaitingForWaitGroup` frame across ticks until every receiver
+finishes (non-yielding receivers still complete synchronously in the same tick). Every `when green flag
 clicked` hat, project-wide across every target, starts its own thread at Startup —
 not just the first one found.
 
@@ -157,8 +158,7 @@ per-call frames, supported since the project's earliest headless phase.
 
 `when green flag clicked` (every hat project-wide, not just the first found),
 `when key pressed`, `when this sprite clicked`, `when stage clicked`,
-`when backdrop switches to` (one tick of lag versus real Scratch's synchronous
-fire — an edge-detection trade-off, not a bug), `when I receive` (`broadcast`/
+`when backdrop switches to` (fired directly from `switch backdrop to`/`next backdrop`/`...and wait`), `when I receive` (`broadcast`/
 `broadcast and wait`, see scheduler above — broadcast deduplication and thread restarting
 per Scratch 3.0 semantics: multiple broadcasts coalesce and any active thread on that
 hat is restarted from the beginning), `when [timer/loudness] > value`
@@ -180,9 +180,9 @@ trails are queued at the exact moment a pen-down target's position changes
 (inside the interpreter itself, not a once-per-tick diff), so a script that
 moves the same target many times in one tick (a common "replay the whole point
 history" pattern) draws correctly instead of collapsing into one long,
-misplaced line. Stamps composite about the costume's geometric center only —
-a saved `rotationCenterX/Y` offset is not applied, matching this project's
-existing rotation-rendering simplification.
+misplaced line. Stamps composite about the costume's saved `rotationCenterX/Y`
+pivot (scaled by `bitmapResolution` and `size%`, and mirrored around the pivot
+for `"left-right"` flips), matching the live sprite renderer's `Anchor`.
 
 ### Costumes & rendering
 
@@ -351,13 +351,12 @@ doesn't have, or a deliberate scope decision — not a sequence of planned work.
   `pen_stamp` does apply them (snapshotted into `StampRequest` at stamp time).
 - **AABB-only collision**, not pixel-perfect, and not rotation-aware — a
   consistent approximation across Motion's edge-bounce, Sensing's touching
-  tests, and click hit-testing, not real Scratch's per-pixel alpha test.
-  Costume/stamp rotation is always about the costume's geometric center, never
-  a saved `rotationCenterX/Y` offset.
+  tests, and click hit-testing, not real Scratch's per-pixel alpha test (with
+  AABB centers shifted to honor each costume's saved `rotationCenterX/Y`).
 - **A few edge-triggered hats lag by one tick** versus real Scratch's
-  synchronous fire: `when [timer/loudness] > value`, `when backdrop switches
-  to`, and `reset timer`'s own effect — all detected by comparing state
-  tick-to-tick rather than a synchronous callback at the point of change.
+  synchronous fire: `when [timer/loudness] > value` and `reset timer`'s own
+  effect — detected by comparing state tick-to-tick rather than a synchronous
+  callback at the point of change.
 - **`.sb2` projects aren't loadable** — see Scope decisions above.
 - **Legacy (`hideFromPalette`) blocks and extensions** — text-to-speech, video
   sensing, and music remain out of scope (see Scope decisions above); a

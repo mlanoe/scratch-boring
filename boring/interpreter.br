@@ -292,10 +292,12 @@ def ScratchValue eval(Block b, Frame frame):
             let self_scale = self_looks.size / 100.0
             let self_hw = (self_dim.width * self_scale) / 2.0
             let self_hh = (self_dim.height * self_scale) / 2.0
+            let self_style = ecs.resource.sound_queue.get_rotation_style(self_id.clone())
+            let (self_cx, self_cy) = costume_aabb_center(self_dim, self_pos.x, self_pos.y, self_scale, self_style, self_pos.direction)
             if what == "_mouse_":
-                ScratchValue.Bool(touching_point(self_pos.x, self_pos.y, self_hw, self_hh, ecs.resource.mouse_state.x, ecs.resource.mouse_state.y))
+                ScratchValue.Bool(touching_point(self_cx, self_cy, self_hw, self_hh, ecs.resource.mouse_state.x, ecs.resource.mouse_state.y))
             elif what == "_edge_":
-                ScratchValue.Bool(touching_stage_edge(self_pos.x, self_pos.y, self_hw, self_hh))
+                ScratchValue.Bool(touching_stage_edge(self_cx, self_cy, self_hw, self_hh))
             else:
                 # Real scratch-vm's own `isTouchingSprite`: tests every clone of the
                 # named sprite (the origin included) except the asking target
@@ -312,7 +314,9 @@ def ScratchValue eval(Block b, Frame frame):
                                 let other_scale = other_looks.size / 100.0
                                 let other_hw = (other_dim.width * other_scale) / 2.0
                                 let other_hh = (other_dim.height * other_scale) / 2.0
-                                if aabb_overlap(self_pos.x, self_pos.y, self_hw, self_hh, other_pos.x, other_pos.y, other_hw, other_hh):
+                                let other_style = ecs.resource.sound_queue.get_rotation_style(other_id.clone())
+                                let (other_cx, other_cy) = costume_aabb_center(other_dim, other_pos.x, other_pos.y, other_scale, other_style, other_pos.direction)
+                                if aabb_overlap(self_cx, self_cy, self_hw, self_hh, other_cx, other_cy, other_hw, other_hh):
                                     hit = true
                                     break
                 ScratchValue.Bool(hit)
@@ -338,10 +342,12 @@ def ScratchValue eval(Block b, Frame frame):
                 let self_scale = self_looks.size / 100.0
                 let self_hw = (self_dim.width * self_scale) / 2.0
                 let self_hh = (self_dim.height * self_scale) / 2.0
-                let min_x = floor(canvas_px(self_pos.x - self_hw)) as isize
-                let max_x = floor(canvas_px(self_pos.x + self_hw)) as isize
-                let min_y = floor(canvas_py(self_pos.y + self_hh)) as isize
-                let max_y = floor(canvas_py(self_pos.y - self_hh)) as isize
+                let self_style = ecs.resource.sound_queue.get_rotation_style(self_id.clone())
+                let (self_cx, self_cy) = costume_aabb_center(self_dim, self_pos.x, self_pos.y, self_scale, self_style, self_pos.direction)
+                let min_x = floor(canvas_px(self_cx - self_hw)) as isize
+                let max_x = floor(canvas_px(self_cx + self_hw)) as isize
+                let min_y = floor(canvas_py(self_cy + self_hh)) as isize
+                let max_y = floor(canvas_py(self_cy - self_hh)) as isize
                 ScratchValue.Bool(scan_scene_for_color( ecs.resource.sound_queue, min_x, max_x, min_y, max_y, target_color))
         ColorIsTouchingColor(color1_expr, color2_expr):
             # Ported from real scratch-vm's own `colorIsTouchingColor`:
@@ -364,12 +370,19 @@ def ScratchValue eval(Block b, Frame frame):
                 let self_scale = self_looks.size / 100.0
                 let dest_w = self_dim.width * self_scale
                 let dest_h = self_dim.height * self_scale
+                let dest_cx = self_dim.center_x * self_scale
+                let dest_cy = self_dim.center_y * self_scale
                 let self_hw = dest_w / 2.0
                 let self_hh = dest_h / 2.0
-                let min_x = floor(canvas_px(self_pos.x - self_hw)) as isize
-                let max_x = floor(canvas_px(self_pos.x + self_hw)) as isize
-                let min_y = floor(canvas_py(self_pos.y + self_hh)) as isize
-                let max_y = floor(canvas_py(self_pos.y - self_hh)) as isize
+                let style = ecs.resource.sound_queue.get_rotation_style(self_id.clone())
+                let (aabb_cx, aabb_cy) = costume_aabb_center(self_dim, self_pos.x, self_pos.y, self_scale, style.clone(), self_pos.direction)
+                let pad = if style == "all around": self_hw + self_hh else: 0.0
+                let rx = if style == "all around": pad else: self_hw
+                let ry = if style == "all around": pad else: self_hh
+                let min_x = floor(canvas_px(aabb_cx - rx)) as isize
+                let max_x = floor(canvas_px(aabb_cx + rx)) as isize
+                let min_y = floor(canvas_py(aabb_cy + ry)) as isize
+                let max_y = floor(canvas_py(aabb_cy - ry)) as isize
                 let sprite_pixels = ecs.resource.sound_queue.get_sprite_costume_pixels(self_id.clone())
                 if sprite_pixels.length == 0:
                     ScratchValue.Bool(scan_scene_for_color(ecs.resource.sound_queue, min_x, max_x, min_y, max_y, target_color))
@@ -380,8 +393,7 @@ def ScratchValue eval(Block b, Frame frame):
                     if dims.length >= 2:
                         src_w = dims[0]
                         src_h = dims[1]
-                    let style = ecs.resource.sound_queue.get_rotation_style(self_id.clone())
-                    ScratchValue.Bool(scan_scene_for_color_touching_color(ecs.resource.sound_queue, sprite_pixels, src_w, src_h, dest_w, dest_h, self_pos.x, self_pos.y, self_pos.direction, style, min_x, max_x, min_y, max_y, mask_color, target_color))
+                    ScratchValue.Bool(scan_scene_for_color_touching_color(ecs.resource.sound_queue, sprite_pixels, src_w, src_h, dest_w, dest_h, dest_cx, dest_cy, self_pos.x, self_pos.y, self_pos.direction, style, min_x, max_x, min_y, max_y, mask_color, target_color))
         DistanceTo(what_expr):
             # Ported from real scratch-vm's own `distanceTo`: the Stage
             # itself always reports `10000` (it has no position to measure
@@ -564,35 +576,7 @@ def exec_simple(BlockKind kind, Frame frame, mut [ReceiverScript] spawned):
             let msg_val = eval(msg_expr, frame)
             for script in ecs.resource.broadcasts.get("{msg_val}"):
                 for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), script.target_id.clone()):
-                    spawned.push(ReceiverScript(target_id = instance_id, body = script.body.clone(), hat_id = script.hat_id.clone()))
-        BroadcastAndWait(msg_expr):
-            # Unlike `Broadcast`, this one actually has to wait -- so
-            # every matching receiver is driven to completion right here,
-            # synchronously, via its own nested `step_thread` loop
-            # (`drive_thread_to_completion`), *before* this thread's own
-            # next statement runs. Real Scratch's own `broadcast and wait`
-            # can legitimately span many real ticks if a receiver itself
-            # waits/loops for a long time -- this doesn't reproduce that
-            # (a receiver that doesn't finish within
-            # `drive_thread_to_completion`'s own iteration cap is simply
-            # abandoned, letting this thread continue anyway) -- a real,
-            # documented, narrower gap than the old "identical to
-            # Broadcast" simplification it replaces, not a regression from
-            # it: every project this project can already run (no receiver
-            # containing `wait`/`forever`) now gets fully correct
-            # broadcast-and-wait ordering, which the old simplification
-            # never actually guaranteed once more than one thread could
-            # exist at all. Same per-instance fanout as plain `Broadcast`
-            # above -- every live clone of a matching receiver's origin
-            # gets its own driven-to-completion thread too.
-            let msg_val = eval(msg_expr, frame)
-            for script in ecs.resource.broadcasts.get("{msg_val}"):
-                for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), script.target_id.clone()):
-                    let receiver_script = ReceiverScript(target_id = instance_id, body = script.body.clone(), hat_id = script.hat_id.clone())
-                    if script.hat_id != "":
-                        ecs.resource.sound_queue.restart_hat_requests.push("{instance_id}:{script.hat_id}")
-                    var receiver = spawn_thread(receiver_script)
-                    drive_thread_to_completion(receiver, spawned)
+                    spawned.push(ReceiverScript(target_id = instance_id, body = script.body.clone(), hat_id = script.hat_id.clone(), wait_token = 0))
         ListAdd(list_id, item_expr):
             let item = eval(item_expr, frame)
             ecs.resource.lists.add(list_id, frame.target_id.clone(), item)
@@ -722,10 +706,12 @@ def exec_simple(BlockKind kind, Frame frame, mut [ReceiverScript] spawned):
             let scale = s.size / 100.0
             let hw = (dim.width * scale) / 2.0
             let hh = (dim.height * scale) / 2.0
-            let left = p.x - hw
-            let right = p.x + hw
-            let top = p.y + hh
-            let bottom = p.y - hh
+            let style = ecs.resource.sound_queue.get_rotation_style(frame.target_id.clone())
+            let (cx, cy) = costume_aabb_center(dim, p.x, p.y, scale, style, p.direction)
+            let left = cx - hw
+            let right = cx + hw
+            let top = cy + hh
+            let bottom = cy - hh
             let raw_dist_left = 240.0 + left
             let dist_left = if raw_dist_left > 0.0: raw_dist_left else: 0.0
             let raw_dist_top = 180.0 - top
@@ -1011,95 +997,9 @@ def exec_simple(BlockKind kind, Frame frame, mut [ReceiverScript] spawned):
                         let new_idx = wrap_costume_index(n - 1, count)
                         ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
         SwitchBackdropTo(backdrop_expr):
-            # Identical machinery to `SwitchCostumeTo` above, hardcoded
-            # to the literal target id `"Stage"` throughout -- see
-            # `BlockKind::SwitchBackdropTo`'s own doc comment for why
-            # that's safe (real Scratch's own non-configurable stage
-            # name, not this project's own convention). Backdrop
-            # switching gets a THIRD special string costumes don't --
-            # "random backdrop" -- verified against scratch-vm's own
-            # `Scratch3LooksBlocks._setBackdrop`.
-            let val = eval(backdrop_expr, frame)
-            let count = ecs.resource.target_costumes.count("Stage")
-            if count > 0:
-                let name_str = "{val}"
-                let matched = ecs.resource.target_costumes.index_of("Stage", name_str.clone())
-                let s = ecs.resource.looks_states.get("Stage")
-                if matched > 0:
-                    ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = matched - 1, ghost = s.ghost))
-                elif name_str == "next backdrop":
-                    let new_idx = wrap_costume_index(s.costume_index + 1, count)
-                    ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
-                elif name_str == "previous backdrop":
-                    let new_idx = wrap_costume_index(s.costume_index - 1, count)
-                    ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
-                elif name_str == "random backdrop":
-                    # Real Scratch never picks the CURRENT backdrop again
-                    # (`MathUtil.inclusiveRandIntWithout`, ported verbatim
-                    # below as `rand_int_excluding`) -- and, per real
-                    # Scratch's own guard, does nothing at all when
-                    # there's only one backdrop to begin with (no other
-                    # value to land on).
-                    if count > 1:
-                        let new_idx = rand_int_excluding(0, count - 1, s.costume_index)
-                        ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
-                else:
-                    if let n = val.to_num().to_isize_checked():
-                        let new_idx = wrap_costume_index(n - 1, count)
-                        ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
-        SwitchBackdropToAndWait(backdrop_expr):
-            # Same backdrop-resolution machinery as `SwitchBackdropTo`
-            # above, restructured to compute `new_idx` once before calling
-            # `ecs.resource.looks_states.set` (rather than inside each branch separately) so
-            # the real new backdrop *name* is available afterward to look
-            # up matching `event_whenbackdropswitchesto` hats -- ported
-            # from real scratch-vm's own `switchBackdropAndWait`, which
-            # switches the backdrop (synchronously `startHats`ing every
-            # hat matching the new name) then waits for those threads to
-            # finish. Real "drive to completion" semantics, same as
-            # `BroadcastAndWait` above (see its own doc comment for the
-            # inherited iteration-cap/abandonment trade). This project's
-            # own `event_whenbackdropswitchesto` still has its separately-
-            # documented one-tick lag for the *polling* path (`check_
-            # backdrop_switch_hats`) -- unaffected here, since this fires
-            # hats directly from the already-known new name instead of
-            # waiting for that poll to notice the change.
-            let val = eval(backdrop_expr, frame)
-            let names = ecs.resource.target_costumes.get("Stage")
-            let count = names.length
-            if count > 0:
-                let name_str = "{val}"
-                let matched = ecs.resource.target_costumes.index_of("Stage", name_str.clone())
-                let s = ecs.resource.looks_states.get("Stage")
-                var mut new_idx = s.costume_index
-                if matched > 0:
-                    new_idx = matched - 1
-                elif name_str == "next backdrop":
-                    new_idx = wrap_costume_index(s.costume_index + 1, count)
-                elif name_str == "previous backdrop":
-                    new_idx = wrap_costume_index(s.costume_index - 1, count)
-                elif name_str == "random backdrop":
-                    if count > 1:
-                        new_idx = rand_int_excluding(0, count - 1, s.costume_index)
-                else:
-                    if let n = val.to_num().to_isize_checked():
-                        new_idx = wrap_costume_index(n - 1, count)
-                ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
-                let new_name = if new_idx >= 0 and new_idx < names.length: names[new_idx] else: ""
-                # `.clone()`'d into a local first, not iterated straight off
-                # `sound_queue`'s own field -- the loop body below also
-                # passes `sound_queue` itself (mutably) into `drive_thread_
-                # to_completion`, so iterating the field directly would
-                # borrow-conflict with that same-parameter mutation, same
-                # reasoning `check_greater_than_hats`' own `let hats =
-                # greater_than_hats.hats.clone()` already established.
-                let backdrop_hats_now = ecs.resource.sound_queue.backdrop_switch_hats.clone()
-                for hat in backdrop_hats_now:
-                    if hat.backdrop_name == new_name:
-                        for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), hat.script.target_id.clone()):
-                            let receiver_script = ReceiverScript(target_id = instance_id, body = hat.script.body.clone(), hat_id = "")
-                            var receiver = spawn_thread(receiver_script)
-                            drive_thread_to_completion(receiver, spawned)
+            let new_name = apply_backdrop_switch(backdrop_expr, frame)
+            for r in collect_backdrop_receivers(new_name):
+                spawned.push(r)
         NextCostume:
             # Same origin-resolution fix as `SwitchCostumeTo` just above --
             # `TargetCostumes` is keyed by origin name only.
@@ -1110,17 +1010,16 @@ def exec_simple(BlockKind kind, Frame frame, mut [ReceiverScript] spawned):
                 let new_idx = wrap_costume_index(s.costume_index + 1, count)
                 ecs.resource.looks_states.set(frame.target_id.clone(), LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
         NextBackdrop:
-            # The Stage's own equivalent of `NextCostume` -- hardcoded to
-            # the literal target id `"Stage"`, same convention
-            # `SwitchBackdropTo` already established (the Stage's own
-            # `TargetCostumes` entry is already keyed by its own literal
-            # name, no origin resolution needed here the way a sprite's
-            # own `NextCostume` needs for a live clone).
-            let count = ecs.resource.target_costumes.count("Stage")
+            let names = ecs.resource.target_costumes.get("Stage")
+            let count = names.length
             if count > 0:
                 let s = ecs.resource.looks_states.get("Stage")
                 let new_idx = wrap_costume_index(s.costume_index + 1, count)
                 ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+                let new_name = if new_idx >= 0 and new_idx < names.length: names[new_idx] else: ""
+                ecs.resource.sound_queue.synced_backdrop_name = new_name.clone()
+                for r in collect_backdrop_receivers(new_name):
+                    spawned.push(r)
         SetGraphicEffectTo(effect, value_expr):
             # `ghost` lives in `LooksState` (alpha); the other six live in
             # `SoundQueue.effects` (see its doc comment) and are rendered
@@ -1682,16 +1581,12 @@ def bool step_thread(mut Thread thread):
                         keep_frame = true
                         yield_now = true
                 WaitingForAnswer(ask_id):
-                    # Resolved entirely by a real Bevy system
-                    # (`handle_ask_text_input`, `scratch.br`) advancing
-                    # `ecs.resource.vars.last_answered_id` once the on-screen input for
-                    # this frame's own `ask_id` gets submitted -- nothing
-                    # for `step_thread` itself to check beyond that single
-                    # counter comparison (see `FrameKind::WaitingForAnswer`'s
-                    # own doc comment for why this can't resume based on
-                    # anything already available here the way `WaitingUntil`
-                    # (Cond)` can).
                     if ask_id > ecs.resource.vars.last_answered_id:
+                        keep_frame = true
+                        yield_now = true
+                WaitingForWaitGroup(token):
+                    let remaining = ecs.resource.sound_queue.get_wait_count(token)
+                    if remaining > 0:
                         keep_frame = true
                         yield_now = true
             if keep_frame:
@@ -1938,6 +1833,19 @@ def bool step_thread(mut Thread thread):
                         ecs.resource.sound_queue.despawn_requests.push(scope.target_id.clone())
                         ecs.resource.sound_queue.live_clone_count -= 1
                         thread.stack = []
+                BroadcastAndWait(msg_expr):
+                    let msg_val = eval(msg_expr, scope.clone())
+                    mut receivers = []
+                    for script in ecs.resource.broadcasts.get("{msg_val}"):
+                        for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), script.target_id.clone()):
+                            receivers.push(ReceiverScript(target_id = instance_id, body = script.body.clone(), hat_id = script.hat_id.clone(), wait_token = 0))
+                    if start_waiting_receivers(receivers, thread, scope):
+                        return false
+                SwitchBackdropToAndWait(backdrop_expr):
+                    let new_name = apply_backdrop_switch(backdrop_expr, scope.clone())
+                    let receivers = collect_backdrop_receivers(new_name)
+                    if start_waiting_receivers(receivers, thread, scope):
+                        return false
                 ProcCall(proc_name, arg_exprs):
                     # Evaluate every argument expression using the
                     # *caller's* scope -- an argument expression can itself
@@ -2034,3 +1942,68 @@ def drive_thread_to_completion(mut Thread thread, mut [ReceiverScript] outer_spa
         thread.spawned = []
         iterations += 1
     ecs.resource.sound_queue.drive_depth -= 1
+
+def string apply_backdrop_switch(Block backdrop_expr, Frame frame):
+    let val = eval(backdrop_expr, frame)
+    let names = ecs.resource.target_costumes.get("Stage")
+    let count = names.length
+    if count <= 0:
+        return ""
+    let name_str = "{val}"
+    let matched = ecs.resource.target_costumes.index_of("Stage", name_str.clone())
+    let s = ecs.resource.looks_states.get("Stage")
+    var mut new_idx = s.costume_index
+    if matched > 0:
+        new_idx = matched - 1
+    elif name_str == "next backdrop":
+        new_idx = wrap_costume_index(s.costume_index + 1, count)
+    elif name_str == "previous backdrop":
+        new_idx = wrap_costume_index(s.costume_index - 1, count)
+    elif name_str == "random backdrop":
+        if count > 1:
+            new_idx = rand_int_excluding(0, count - 1, s.costume_index)
+    else:
+        if let n = val.to_num().to_isize_checked():
+            new_idx = wrap_costume_index(n - 1, count)
+    ecs.resource.looks_states.set("Stage", LooksState(visible = s.visible, size = s.size, costume_index = new_idx, ghost = s.ghost))
+    let new_name = if new_idx >= 0 and new_idx < names.length: names[new_idx] else: ""
+    ecs.resource.sound_queue.synced_backdrop_name = new_name.clone()
+    new_name
+
+def [ReceiverScript] collect_backdrop_receivers(string new_name):
+    mut receivers = []
+    if new_name == "":
+        return receivers
+    let backdrop_hats_now = ecs.resource.sound_queue.backdrop_switch_hats.clone()
+    for hat in backdrop_hats_now:
+        if hat.backdrop_name == new_name:
+            for instance_id in instances_of(ecs.resource.sound_queue.instance_types.clone(), hat.script.target_id.clone()):
+                receivers.push(ReceiverScript(target_id = instance_id, body = hat.script.body.clone(), hat_id = "", wait_token = 0))
+    receivers
+
+def bool start_waiting_receivers([ReceiverScript] scripts, mut Thread thread, Frame scope):
+    if scripts.length == 0:
+        return false
+    if ecs.resource.sound_queue.drive_depth >= MAX_DRIVE_DEPTH:
+        return false
+    let token = ecs.resource.sound_queue.next_wait_token
+    ecs.resource.sound_queue.next_wait_token += 1
+    ecs.resource.sound_queue.drive_depth += 1
+    for s in scripts:
+        if s.hat_id != "":
+            ecs.resource.sound_queue.restart_hat_requests.push("{s.target_id}:{s.hat_id}")
+        let with_tok = ReceiverScript(target_id = s.target_id, body = s.body, hat_id = s.hat_id, wait_token = token)
+        var mut receiver = spawn_thread(with_tok)
+        let r_done = step_thread(receiver)
+        for sp in receiver.spawned.clone():
+            thread.spawned.push(sp)
+        receiver.spawned = []
+        if !r_done:
+            ecs.resource.sound_queue.inc_wait_token(token)
+            ecs.resource.sound_queue.waiting_spawned_threads.push(receiver)
+    ecs.resource.sound_queue.drive_depth -= 1
+    let remaining = ecs.resource.sound_queue.get_wait_count(token)
+    if remaining > 0:
+        thread.stack.push(ExecFrame(body = [], index = 0, kind = FrameKind.WaitingForWaitGroup(token), scope = scope))
+        return true
+    false

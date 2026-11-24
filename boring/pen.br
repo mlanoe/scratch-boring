@@ -235,56 +235,30 @@ struct StampSource:
     float32 src_height
     float32 dest_width
     float32 dest_height
+    float32 dest_center_x
+    float32 dest_center_y
     float32 x
     float32 y
     float32 direction
     string rotation_style
     float32 alpha_mult
 
-# Real Scratch's own `pen_stamp` -- composites `src`'s own source costume
-# onto the canvas at its own snapshotted position, matching exactly what
-# this project's own renderer already shows for that sprite: rotation
-# (`"all around"`) or a horizontal flip (`"left-right"`, never both), and
-# ghost transparency (`alpha_mult`). No quaternion-to-angle decoding
-# needed anywhere -- `StampRequest`'s own snapshot, not a live `Transform`/
-# `Sprite` readback, is this project's single source of truth for "what
-# did this sprite look like at the moment it stamped".
-#
-# Inverse-mapped per destination pixel (find the source UV a given
-# canvas pixel corresponds to, nearest-neighbor sample) over the rotated
-# rectangle's own padded bounding box -- the same "distance/membership
-# test over a padded bbox, not a scanline optimization" shape `draw_pen_
-# line` already establishes at this project's 480x360 scale. No rotation-
-# *center* offset support: this project's sprites are always rotated/
-# scaled about their own costume's geometric center, never a real
-# Scratch costume's own saved `rotationCenterX/Y` (nothing in this
-# project's renderer honors that today -- `sync_transforms_from_
-# positions`'s own doc comment) -- a stamp matching what's actually on
-# screen has to make the same simplification, not a more "correct" one
-# nothing else here does.
 def draw_stamp(mut [uint8] data, StampSource src):
-    let half_w = src.dest_width / 2.0
-    let half_h = src.dest_height / 2.0
     var radians = 0.0
     var flip = false
     if src.rotation_style == "all around":
         radians = (90.0 - src.direction) * 0.017453292
     elif src.rotation_style == "left-right":
         flip = src.direction < 0.0
-    # `cos`/`sin` return `float64` regardless of a `float32` input (a
-    # known open `boring` quirk, see `IfOnEdgeBounce`'s own doc comment
-    # above) -- cast back to `float32` immediately so every downstream
-    # multiply/add below stays uniformly `float32`, the same fix that
-    # code already applies.
+    let eff_cx = if flip: src.dest_width - src.dest_center_x else: src.dest_center_x
+    let min_lx = 0.0 - eff_cx
+    let max_lx = src.dest_width - eff_cx
+    let min_ly = src.dest_center_y - src.dest_height
+    let max_ly = src.dest_center_y
     let cos_r = cos(radians) as float32
     let sin_r = sin(radians) as float32
-    # The four corners of the (possibly rotated) destination rectangle,
-    # in world/stage space -- min/max over them gives the padded canvas-
-    # pixel bounding box to scan, the same "corners -> min/max" shape
-    # `draw_pen_line`'s own bounding-box computation already establishes
-    # for a line segment.
-    let corners_x = [0.0 - half_w, half_w, half_w, 0.0 - half_w]
-    let corners_y = [0.0 - half_h, 0.0 - half_h, half_h, half_h]
+    let corners_x = [min_lx, max_lx, max_lx, min_lx]
+    let corners_y = [min_ly, min_ly, max_ly, max_ly]
     var min_wx = 0.0
     var max_wx = 0.0
     var min_wy = 0.0
@@ -339,9 +313,9 @@ def draw_stamp(mut [uint8] data, StampSource src):
                     # position in the *unrotated* sprite's local frame.
                     let local_x = (cos_r * dx) + (sin_r * dy)
                     let local_y = (0.0 - (sin_r * dx)) + (cos_r * dy)
-                    if local_x >= (0.0 - half_w) and local_x <= half_w and local_y >= (0.0 - half_h) and local_y <= half_h:
-                        var mut u = (local_x + half_w) / src.dest_width
-                        let v = (half_h - local_y) / src.dest_height
+                    if local_x >= min_lx and local_x <= max_lx and local_y >= min_ly and local_y <= max_ly:
+                        var mut u = (local_x + eff_cx) / src.dest_width
+                        let v = (src.dest_center_y - local_y) / src.dest_height
                         if flip:
                             u = 1.0 - u
                         # `src.src_width`/`src.src_height` are read into
@@ -442,7 +416,7 @@ pub def draw_stamps(mut SoundQueue sound_queue, TargetCostumeDims costume_dims, 
                         apply_graphic_effects(src_pixels, src_image.width() as float32, src_image.height() as float32, dim.width, dim.height, stamp_req.fx_color, stamp_req.fx_fisheye, stamp_req.fx_whirl, stamp_req.fx_pixelate, stamp_req.fx_mosaic, stamp_req.fx_brightness)
                     else:
                         src_pixels
-                    sources.push(StampSource(pixels = stamp_pixels, src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width * scale, dest_height = dim.height * scale, x = stamp_req.x, y = stamp_req.y, direction = stamp_req.direction, rotation_style = stamp_req.rotation_style.clone(), alpha_mult = alpha_mult))
+                    sources.push(StampSource(pixels = stamp_pixels, src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width * scale, dest_height = dim.height * scale, dest_center_x = dim.center_x * scale, dest_center_y = dim.center_y * scale, x = stamp_req.x, y = stamp_req.y, direction = stamp_req.direction, rotation_style = stamp_req.rotation_style.clone(), alpha_mult = alpha_mult))
                     resolved = true
         if !resolved:
             still_pending.push(stamp_req.clone())
@@ -475,9 +449,12 @@ pub def draw_stamps(mut SoundQueue sound_queue, TargetCostumeDims costume_dims, 
 # own doc comment on why), calls `draw_stamp` once, and hands the whole
 # resulting buffer back so a test can inspect any pixel it wants.
 pub def [uint8] render_stamp_for_test(float32 px, float32 py, float32 direction, string rotation_style, float32 ghost, [uint8] src_pixels, float32 src_width, float32 src_height, float32 dest_width, float32 dest_height):
+    render_stamp_with_center_for_test(px, py, direction, rotation_style, ghost, src_pixels, src_width, src_height, dest_width, dest_height, dest_width / 2.0, dest_height / 2.0)
+
+pub def [uint8] render_stamp_with_center_for_test(float32 px, float32 py, float32 direction, string rotation_style, float32 ghost, [uint8] src_pixels, float32 src_width, float32 src_height, float32 dest_width, float32 dest_height, float32 dest_center_x, float32 dest_center_y):
     mut data = [0 as uint8 for 480 * 360 * 4]
     let alpha_mult = 1.0 - (ghost / 100.0)
-    let src = StampSource(pixels = src_pixels, src_width = src_width, src_height = src_height, dest_width = dest_width, dest_height = dest_height, x = px, y = py, direction = direction, rotation_style = rotation_style, alpha_mult = alpha_mult)
+    let src = StampSource(pixels = src_pixels, src_width = src_width, src_height = src_height, dest_width = dest_width, dest_height = dest_height, dest_center_x = dest_center_x, dest_center_y = dest_center_y, x = px, y = py, direction = direction, rotation_style = rotation_style, alpha_mult = alpha_mult)
     draw_stamp(data, src)
     data
 
@@ -525,7 +502,7 @@ pub def compose_scene_for_touching(Positions positions, LooksStates looks, Targe
         if let src_image = Assets.get(images, handle):
             if let src_pixels = src_image.data.clone():
                 let dim = costume_dims.get("Stage", idx)
-                let backdrop_src = StampSource(pixels = src_pixels, src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width, dest_height = dim.height, x = 0.0, y = 0.0, direction = 90.0, rotation_style = "don't rotate", alpha_mult = 1.0)
+                let backdrop_src = StampSource(pixels = src_pixels, src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width, dest_height = dim.height, dest_center_x = dim.width / 2.0, dest_center_y = dim.height / 2.0, x = 0.0, y = 0.0, direction = 90.0, rotation_style = "don't rotate", alpha_mult = 1.0)
                 draw_stamp(data, backdrop_src)
     if let pen_image = Assets.get(images, pen_canvas.handle):
         if let pen_pixels = pen_image.data.clone():
@@ -558,7 +535,7 @@ pub def compose_scene_for_touching(Positions positions, LooksStates looks, Targe
                             let alpha_mult = 1.0 - (s.ghost / 100.0)
                             let p = positions.get(target_id.clone())
                             let style = sound_queue.get_rotation_style(target_id.clone())
-                            let sprite_src = StampSource(pixels = src_pixels.clone(), src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width * scale, dest_height = dim.height * scale, x = p.x, y = p.y, direction = p.direction, rotation_style = style.clone(), alpha_mult = alpha_mult)
+                            let sprite_src = StampSource(pixels = src_pixels.clone(), src_width = src_image.width() as float32, src_height = src_image.height() as float32, dest_width = dim.width * scale, dest_height = dim.height * scale, dest_center_x = dim.center_x * scale, dest_center_y = dim.center_y * scale, x = p.x, y = p.y, direction = p.direction, rotation_style = style.clone(), alpha_mult = alpha_mult)
                             draw_stamp(data, sprite_src)
                             sprite_costumes[target_id.clone()] = src_pixels
                             sprite_costume_dims[target_id.clone()] = [src_image.width() as float32, src_image.height() as float32]

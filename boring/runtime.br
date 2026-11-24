@@ -588,6 +588,7 @@ enum FrameKind:
     # `SoundRequest` already established for anything needing `Commands`/
     # real input this project's interpreter itself stays free of.
     WaitingForAnswer(int)
+    WaitingForWaitGroup(int)
     # `motion_glidesecstoxy` -- ported from real scratch-vm's own `glide`:
     # a `Timer`-based tween from `(start_x, start_y)` to `(end_x, end_y)`
     # over `duration` seconds, linearly interpolated every tick rather
@@ -635,6 +636,7 @@ struct Thread:
     var mut [ExecFrame] stack
     var mut [ReceiverScript] spawned
     string hat_id
+    int wait_token
 
 # Builds a fresh single-frame `Thread` ready to run `script.body` from the
 # top -- the one shared entry point every hat (green flag, keypress,
@@ -643,7 +645,7 @@ struct Thread:
 # correct.
 def Thread spawn_thread(ReceiverScript script):
     let top_frame = Frame(params = {=}, target_id = script.target_id.clone())
-    Thread(target_id = script.target_id, stack = [ExecFrame(body = script.body, index = 0, kind = FrameKind.TopLevel, scope = top_frame)], spawned = [], hat_id = script.hat_id)
+    Thread(target_id = script.target_id, stack = [ExecFrame(body = script.body, index = 0, kind = FrameKind.TopLevel, scope = top_frame)], spawned = [], hat_id = script.hat_id, wait_token = script.wait_token)
 
 # One custom block ("My Block") definition: its parameters' names, in the
 # same order the definition's own `procedures_prototype` declared them (see
@@ -1491,6 +1493,8 @@ pub data TargetCostumes:
 data CostumeDim:
     float32 width
     float32 height
+    float32 center_x
+    float32 center_y
 
 # Every target's costume *pixel dimensions*, in the same on-disk order as
 # `TargetCostumes` -- built once at link time by `build_target_costume_
@@ -1517,7 +1521,7 @@ pub data TargetCostumeDims:
         if idx >= 0 and idx < dims.length:
             dims[idx]
         else:
-            CostumeDim(width = 40.0, height = 40.0)
+            CostumeDim(width = 40.0, height = 40.0, center_x = 20.0, center_y = 20.0)
 
 # `sensing_touchingobject`'s own AABB math (`Touching`'s `eval` case,
 # `interpreter.br`) -- axis-aligned bounding-box overlap, real Scratch's
@@ -1546,6 +1550,22 @@ def bool touching_point(float32 x, float32 y, float32 half_w, float32 half_h, fl
 # monitor-position conversion in this file already assume.
 def bool touching_stage_edge(float32 x, float32 y, float32 half_w, float32 half_h):
     (x - half_w) < -240.0 or (x + half_w) > 240.0 or (y + half_h) > 180.0 or (y - half_h) < -180.0
+
+# Computes the world-space geometric center of a sprite's costume AABB given
+# its pivot `(x, y)` and `rotationCenterX/Y` (`dim.center_x`, `dim.center_y`).
+def (float32, float32) costume_aabb_center(CostumeDim dim, float32 x, float32 y, float32 scale, string rotation_style, float32 direction):
+    let base_ox = ((dim.width / 2.0) - dim.center_x) * scale
+    let oy = (dim.center_y - (dim.height / 2.0)) * scale
+    if base_ox == 0.0 and oy == 0.0:
+        return (x, y)
+    if rotation_style == "left-right" and direction < 0.0:
+        return (x - base_ox, y + oy)
+    if rotation_style == "all around":
+        let radians = (90.0 - direction) * 0.017453292
+        let cos_r = cos(radians) as float32
+        let sin_r = sin(radians) as float32
+        return (x + (cos_r * base_ox) - (sin_r * oy), y + (sin_r * base_ox) + (cos_r * oy))
+    (x + base_ox, y + oy)
 
 # `sensing_loudness`/`sensing_loud`'s own shared reading -- this project
 # has no real microphone-capture subsystem (a genuinely new OS-level
@@ -2199,17 +2219,20 @@ def bool scan_scene_for_color(SoundQueue sound_queue, isize min_x, isize max_x, 
 # Samples this sprite's own costume pixel at canvas-space coordinate (px, py),
 # applying rotation, flip, and scaling. Returns PenColor with a = 0.0 if the
 # pixel falls outside the costume bounds or is transparent.
-def PenColor sample_sprite_color([uint8] pixels, float32 src_width, float32 src_height, float32 dest_width, float32 dest_height, float32 x, float32 y, float32 direction, string rotation_style, isize px, isize py):
+def PenColor sample_sprite_color([uint8] pixels, float32 src_width, float32 src_height, float32 dest_width, float32 dest_height, float32 dest_center_x, float32 dest_center_y, float32 x, float32 y, float32 direction, string rotation_style, isize px, isize py):
     if px < 0 or px >= 480 or py < 0 or py >= 360 or pixels.length == 0 or dest_width <= 0.0 or dest_height <= 0.0:
         return PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
-    let half_w = dest_width / 2.0
-    let half_h = dest_height / 2.0
     var radians = 0.0
     var flip = false
     if rotation_style == "all around":
         radians = (90.0 - direction) * 0.017453292
     elif rotation_style == "left-right":
         flip = direction < 0.0
+    let eff_cx = if flip: dest_width - dest_center_x else: dest_center_x
+    let min_lx = 0.0 - eff_cx
+    let max_lx = dest_width - eff_cx
+    let min_ly = dest_center_y - dest_height
+    let max_ly = dest_center_y
     let cos_r = cos(radians) as float32
     let sin_r = sin(radians) as float32
     let wx = ((px as float32) + 0.5) - 240.0
@@ -2218,10 +2241,10 @@ def PenColor sample_sprite_color([uint8] pixels, float32 src_width, float32 src_
     let dy = wy - y
     let local_x = (cos_r * dx) + (sin_r * dy)
     let local_y = (0.0 - (sin_r * dx)) + (cos_r * dy)
-    if local_x < (0.0 - half_w) or local_x > half_w or local_y < (0.0 - half_h) or local_y > half_h:
+    if local_x < min_lx or local_x > max_lx or local_y < min_ly or local_y > max_ly:
         return PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
-    var mut u = (local_x + half_w) / dest_width
-    let v = (half_h - local_y) / dest_height
+    var mut u = (local_x + eff_cx) / dest_width
+    let v = (dest_center_y - local_y) / dest_height
     if flip:
         u = 1.0 - u
     let src_w = src_width
@@ -2253,12 +2276,12 @@ def PenColor sample_sprite_color([uint8] pixels, float32 src_width, float32 src_
 # Scans a canvas-pixel-space bounding box for sensing_coloristouchingcolor:
 # for any pixel where the sprite's own costume matches mask_color, checks whether
 # the scene (stage background, pen marks, or other sprites) matches target_color.
-def bool scan_scene_for_color_touching_color(SoundQueue sound_queue, [uint8] sprite_pixels, float32 src_w, float32 src_h, float32 dest_w, float32 dest_h, float32 sprite_x, float32 sprite_y, float32 direction, string rotation_style, isize min_x, isize max_x, isize min_y, isize max_y, PenColor mask_color, PenColor target_color):
+def bool scan_scene_for_color_touching_color(SoundQueue sound_queue, [uint8] sprite_pixels, float32 src_w, float32 src_h, float32 dest_w, float32 dest_h, float32 dest_cx, float32 dest_cy, float32 sprite_x, float32 sprite_y, float32 direction, string rotation_style, isize min_x, isize max_x, isize min_y, isize max_y, PenColor mask_color, PenColor target_color):
     var mut py = min_y
     while py <= max_y:
         var mut px = min_x
         while px <= max_x:
-            let sprite_color = sample_sprite_color(sprite_pixels, src_w, src_h, dest_w, dest_h, sprite_x, sprite_y, direction, rotation_style, px, py)
+            let sprite_color = sample_sprite_color(sprite_pixels, src_w, src_h, dest_w, dest_h, dest_cx, dest_cy, sprite_x, sprite_y, direction, rotation_style, px, py)
             if sprite_color.a > 0.05 and pen_colors_touch(sprite_color, mask_color):
                 # Check stage_composite first (background and pen marks underneath sprites)
                 let stage_pixel = sound_queue.get_stage_pixel(px, py)
@@ -2433,6 +2456,10 @@ pub data SoundQueue:
     var bool touching_color_used
     var [string] stop_other_requests
     var mut [string] restart_hat_requests
+    var int next_wait_token
+    var mut {string=int} active_wait_counts
+    var mut [Thread] waiting_spawned_threads
+    var string synced_backdrop_name
     # Nesting depth of `drive_thread_to_completion` (a `broadcast and wait` whose
     # receiver itself does `broadcast and wait`, ...). Bounded so a forged or
     # self-recursive `when I receive A: broadcast A and wait` cannot overflow the
@@ -2693,6 +2720,24 @@ pub data SoundQueue:
     def remove_pan(string target_id):
         pans.remove(target_id)
 
+    req int get_wait_count(int token):
+        active_wait_counts["{token}"] else 0
+
+    def inc_wait_token(int token):
+        if token > 0:
+            let key = "{token}"
+            let cur = active_wait_counts[key.clone()] else 0
+            active_wait_counts[key] = cur + 1
+
+    def dec_wait_token(int token):
+        if token > 0:
+            let key = "{token}"
+            let cur = active_wait_counts[key.clone()] else 0
+            if cur <= 1:
+                active_wait_counts.remove(key)
+            else:
+                active_wait_counts[key] = cur - 1
+
     req float32 get_effect(string target_id, string name):
         effects[target_id + "|" + name] else 0.0
 
@@ -2942,6 +2987,7 @@ struct ReceiverScript:
     string target_id
     [Block] body
     string hat_id
+    int wait_token
 
 @resource
 pub data Broadcasts:
