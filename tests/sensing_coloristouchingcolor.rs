@@ -65,7 +65,7 @@ fn blue_part_of_sprite_touches_red_square() {
     //   and overlaps white background between -45 and -40.
     // - Right half (yellow, x: -35..-25): entirely inside red square.
     let touches_red_with_blue = run_report_color_touching_color_test(
-        &scene, &stage, &sprite,
+        scene.clone(), stage.clone(), &sprite,
         20.0, 20.0, 20.0, 20.0,
         -35.0, 0.0, 90.0,
         "don't rotate".into(),
@@ -75,7 +75,7 @@ fn blue_part_of_sprite_touches_red_square() {
     assert!(touches_red_with_blue, "Blue half of sprite should touch red square");
 
     let touches_white_with_blue = run_report_color_touching_color_test(
-        &scene, &stage, &sprite,
+        scene.clone(), stage.clone(), &sprite,
         20.0, 20.0, 20.0, 20.0,
         -35.0, 0.0, 90.0,
         "don't rotate".into(),
@@ -85,7 +85,7 @@ fn blue_part_of_sprite_touches_red_square() {
     assert!(touches_white_with_blue, "Blue half of sprite should also touch white background outside red square");
 
     let yellow_touches_white = run_report_color_touching_color_test(
-        &scene, &stage, &sprite,
+        scene.clone(), stage.clone(), &sprite,
         20.0, 20.0, 20.0, 20.0,
         -35.0, 0.0, 90.0,
         "don't rotate".into(),
@@ -103,7 +103,7 @@ fn sprite_far_from_red_square_does_not_touch_red() {
 
     // Placed far away at stage (200, 150)
     let touches = run_report_color_touching_color_test(
-        &scene, &stage, &sprite,
+        scene.clone(), stage.clone(), &sprite,
         20.0, 20.0, 20.0, 20.0,
         200.0, 150.0, 90.0,
         "don't rotate".into(),
@@ -113,7 +113,7 @@ fn sprite_far_from_red_square_does_not_touch_red() {
     assert!(!touches, "Sprite far away should not touch red square");
 
     let touches_white = run_report_color_touching_color_test(
-        &scene, &stage, &sprite,
+        scene.clone(), stage.clone(), &sprite,
         20.0, 20.0, 20.0, 20.0,
         200.0, 150.0, 90.0,
         "don't rotate".into(),
@@ -131,7 +131,7 @@ fn non_existent_color_on_sprite_never_reports_touching() {
 
     // Asking if green (#00ff00) is touching red (#ff0000). Sprite has no green pixels!
     let touches = run_report_color_touching_color_test(
-        &scene, &stage, &sprite,
+        scene.clone(), stage.clone(), &sprite,
         20.0, 20.0, 20.0, 20.0,
         -35.0, 0.0, 90.0,
         "don't rotate".into(),
@@ -149,7 +149,7 @@ fn scratch_render_tolerance_matches_slightly_off_colors() {
 
     // Query with #0000f8 (differing by low bits from #0000ff) touching #f80000 (differing by low bits from #ff0000)
     let touches = run_report_color_touching_color_test(
-        &scene, &stage, &sprite,
+        scene.clone(), stage.clone(), &sprite,
         20.0, 20.0, 20.0, 20.0,
         -35.0, 0.0, 90.0,
         "don't rotate".into(),

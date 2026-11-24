@@ -47,20 +47,20 @@ fn build_scene_with_red_square() -> Vec<u8> {
 fn a_sprite_over_the_red_square_reports_touching_red() {
     let scene = build_scene_with_red_square();
     // Stage center, half-width/height 10 -- squarely inside the square.
-    assert!(run_report_touching_color_test(&scene, 0.0, 0.0, 10.0, 10.0, "#ff0000".into()));
+    assert!(run_report_touching_color_test(scene.clone(), 0.0, 0.0, 10.0, 10.0, "#ff0000".into()));
 }
 
 #[test]
 fn a_sprite_far_from_the_red_square_does_not_touch_red_but_touches_the_white_background() {
     let scene = build_scene_with_red_square();
-    assert!(!run_report_touching_color_test(&scene, 200.0, 150.0, 5.0, 5.0, "#ff0000".into()));
-    assert!(run_report_touching_color_test(&scene, 200.0, 150.0, 5.0, 5.0, "#ffffff".into()));
+    assert!(!run_report_touching_color_test(scene.clone(), 200.0, 150.0, 5.0, 5.0, "#ff0000".into()));
+    assert!(run_report_touching_color_test(scene.clone(), 200.0, 150.0, 5.0, 5.0, "#ffffff".into()));
 }
 
 #[test]
 fn a_sprite_over_the_red_square_does_not_touch_an_unrelated_color() {
     let scene = build_scene_with_red_square();
-    assert!(!run_report_touching_color_test(&scene, 0.0, 0.0, 10.0, 10.0, "#00ff00".into()));
+    assert!(!run_report_touching_color_test(scene.clone(), 0.0, 0.0, 10.0, 10.0, "#00ff00".into()));
 }
 
 #[test]
@@ -69,5 +69,5 @@ fn real_scratch_renders_own_pixel_tolerance_still_matches_a_slightly_off_color()
     // #f80000 differs from #ff0000 only in the red channel's own low 3
     // bits (0xff & 0b11111000 == 0xf8 & 0b11111000) -- still "touching"
     // under real scratch-render's own tolerance, not an exact-bytes miss.
-    assert!(run_report_touching_color_test(&scene, 0.0, 0.0, 10.0, 10.0, "#f80000".into()));
+    assert!(run_report_touching_color_test(scene.clone(), 0.0, 0.0, 10.0, 10.0, "#f80000".into()));
 }

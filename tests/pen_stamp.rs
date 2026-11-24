@@ -49,7 +49,7 @@ fn a_simple_unrotated_stamp_lands_exactly_on_its_own_footprint() {
     for _ in 0..(4 * 4) {
         pixels.extend_from_slice(&[255u8, 0, 0, 255]);
     }
-    let data = render_stamp_for_test(0.0, 0.0, 90.0, "all around".into(), 0.0, &pixels, 4.0, 4.0, 4.0, 4.0);
+    let data = render_stamp_for_test(0.0, 0.0, 90.0, "all around".into(), 0.0, pixels.clone(), 4.0, 4.0, 4.0, 4.0);
 
     // Canvas (240, 180) is stage (0, 0) -- dead center of the footprint.
     assert_eq!(pixel_at(&data, 240, 180), [255, 0, 0, 255], "expected solid red at stage center");
@@ -83,7 +83,7 @@ fn a_rotated_stamp_puts_each_source_corner_in_the_real_rotated_position() {
     // 179), (+0.5, -0.5) is (240, 180), (-0.5, +0.5) is (239, 179), and
     // (-0.5, -0.5) is (239, 180) -- each solidly inside one quadrant,
     // nowhere near a seam.
-    let data = render_stamp_for_test(0.0, 0.0, 180.0, "all around".into(), 0.0, &pixels, 2.0, 2.0, 2.0, 2.0);
+    let data = render_stamp_for_test(0.0, 0.0, 180.0, "all around".into(), 0.0, pixels.clone(), 2.0, 2.0, 2.0, 2.0);
 
     // Real-world-rotation-of-a-photo derivation (not a re-derivation of
     // the code's own formula): turning the image 90 degrees clockwise
