@@ -15,8 +15,8 @@
 //!                                                     one tick later)
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     despawn_pending_clones, play_queued_sounds, run_pending_threads, setup_scratch_project,
     spawn_pending_clones, sync_speech_bubbles, sync_transforms_from_positions, ProjectPath,
@@ -67,7 +67,7 @@ fn a_clones_own_say_lands_on_its_own_real_child_bubble_entity() {
     let mut anchor_query = world.query::<(&SpeechBubbleAnchor, &Text2d, &ChildOf)>();
     let mut found: Vec<(String, String, Entity)> = anchor_query
         .iter(world)
-        .map(|(anchor, text, child_of)| (anchor.target_id.to_string(), text.0.clone(), child_of.0))
+        .map(|(anchor, text, child_of)| (anchor.target_id.to_string(), text.value.to_string(), child_of.parent))
         .collect();
     found.sort_by(|a, b| a.0.cmp(&b.0));
 

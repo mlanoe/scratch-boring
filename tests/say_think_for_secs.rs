@@ -17,8 +17,8 @@
 //!   think "done" for 1 secs
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state,
     sync_mouse_state, sync_scratch_timer, sync_speech_bubbles, ProjectPath, ScratchTimer,
@@ -57,7 +57,7 @@ fn bubble_text(app: &mut App) -> String {
         .iter(world)
         .find(|(anchor, _)| anchor.target_id.as_ref() == "Sprite1")
         .expect("Sprite1 should have its own SpeechBubbleAnchor+Text2d child entity");
-    text.0.to_string()
+    text.value.to_string()
 }
 
 #[test]

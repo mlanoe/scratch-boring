@@ -22,8 +22,8 @@
 //! directly, the same "manual resource mutation between ticks" technique
 //! `tests/scheduler.rs` uses for `ScratchTimer.elapsed`.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     check_click_hats, run_pending_threads, setup_scratch_project, stage_var_value,
     sync_keyboard_state, sync_mouse_state, MouseState, ProjectPath, Vars,

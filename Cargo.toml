@@ -2,7 +2,7 @@
 name = "scratch-boring"
 version = "0.1.0"
 edition = "2021"
-description = "Scratch runtime (player, not editor) authored in the Boring language, rendered with Bevy"
+description = "Scratch runtime (player, not editor) authored in the Boring language, using Boring's native ECS"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/mlanoe/scratch-boring"
 
@@ -75,27 +75,9 @@ zip = "2"
 # mapping through unconditionally to `rodio`'s own symphonia-based MP3
 # decoder either way) -- so plain `"mp3"` is already the correct,
 # unambiguous name here, no naming quirk to route around this time.
-bevy = { version = "0.19", features = ["symphonia-wav", "mp3"] }
+winit = "0.28"
+softbuffer = "0.3"
 resvg = "0.48.1"
-# `sensing_askandwait`'s own real keyboard-text-capture (`handle_ask_text_
-# input`, boring/scratch.br) needs `KeyboardInput`/`ButtonState` directly --
-# neither is re-exported at the `bevy::input` path (confirmed: `bevy_input`'s
-# own `src/lib.rs` prelude module doesn't include them, and `bevy::input`
-# only re-exports that same prelude), so this needs to be a direct
-# dependency to name `bevy_input::keyboard::...` at all. Already resolved
-# transitively via `bevy` itself -- this doesn't pull in a new version, just
-# makes the already-present crate directly nameable.
-bevy_input = "0.19"
-# `Anchor` (speech-bubble text growing upward from its own anchor entity,
-# `SpeechBubbleAnchor`) isn't re-exported through `bevy_sprite::prelude`
-# (confirmed: that module's own source only re-exports `Sprite`/
-# `SpriteImageMode`/`SpriteMesh`/texture-slice types/`Text2d*`, not
-# `Anchor` -- it's a crate-root item, `pub use sprite::*` in `bevy_sprite`'s
-# own `lib.rs`), so `bevy::prelude::*` doesn't surface it either. Same
-# "already resolved transitively via `bevy` itself" reasoning as
-# `bevy_input` above -- this doesn't pull in a new version, just makes the
-# already-present crate directly nameable for an explicit `use`.
-bevy_sprite = "0.19"
 # `sensing_current` (real local wall-clock date/time) -- the very first
 # feature this project has ever needed genuine OS time for (`ScratchTimer`
 # is always synthetic, driven by Bevy's own `Time` resource or a headless
@@ -123,14 +105,14 @@ chrono = "0.4"
 # `default-features = false` here is load-bearing, not incidental --
 # `rodio`'s own crate defaults already include `wav`, and Cargo unifies
 # feature flags for one dependency across an entire build (including dev-
-# dependencies pulled in for `cargo test`), so a bare `rodio = "0.22"`
+# dependencies pulled in for `cargo test`), so a bare `rodio = { version = "0.22", default-features = false, features = ["wav", "mp3"] }`
 # here would silently enable WAV decoding project-wide regardless of
 # whether `bevy`'s own `symphonia-wav` feature above is actually present
 # -- masking exactly the regression this test exists to catch. Confirmed
 # by deliberately reverting `bevy`'s own feature and watching this test
 # still pass with default features here, then fixing it to `default-
 # features = false` and watching it correctly fail instead.
-rodio = { version = "0.22", default-features = false }
+rodio = { version = "0.22", default-features = false, features = ["wav", "mp3"] }
 # `tests/sb3_loader.rs` -- unique, atomically-created temp files
 # (`tempfile::Builder`/`NamedTempFile`) instead of fixed, predictable
 # names under the shared `std::env::temp_dir()`, closing a TOCTOU/

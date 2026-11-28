@@ -15,8 +15,8 @@
 //! fanout (a later phase of the same Type/Instance model work) lands; this
 //! test only covers what Create+Delete's own semantics guarantee today.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     despawn_pending_clones, play_queued_sounds, run_pending_threads, setup_scratch_project,
     spawn_pending_clones, sync_transforms_from_positions, sync_visibility_and_size_from_looks_states,

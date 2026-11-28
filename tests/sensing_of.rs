@@ -10,8 +10,8 @@
 //! matching the real-block-not-always-inlined shape confirmed for every
 //! other menu shadow this session.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state, sync_variable_watchers, ProjectPath, VariableWatcherTag};
 use std::sync::Arc;
 
@@ -40,7 +40,7 @@ fn sensing_of_reads_builtin_properties_and_global_variables_by_name() {
 
     let world = app.world_mut();
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
-    let mut found: Vec<(String, String)> = query.iter(world).map(|(tag, text)| (tag.label.to_string(), text.0.clone())).collect();
+    let mut found: Vec<(String, String)> = query.iter(world).map(|(tag, text)| (tag.label.to_string(), text.value.to_string())).collect();
     found.sort();
 
     assert_eq!(found.len(), 3, "expected all three Stage variables to have their own watcher entity, got: {found:?}");

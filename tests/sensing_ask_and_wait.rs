@@ -14,10 +14,8 @@
 //! set myvar to (answer)
 //! ```
 
-use bevy::input::keyboard::{Key, KeyboardInput};
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
-use bevy_input::ButtonState;
+mod common;
+use common::*;
 use scratch_boring::{
     check_key_press_hats, despawn_pending_clones, handle_ask_text_input, play_queued_sounds, run_pending_threads,
     setup_scratch_project, spawn_pending_clones, sync_ask_ui, sync_keyboard_state, sync_mouse_state, sync_scratch_timer,
@@ -31,24 +29,18 @@ fn type_char(app: &mut App, ch: &str) {
     // appending `event.text` for anything else -- `KeyCode::KeyA` is just
     // a real, valid variant, not a claim about which physical key this
     // simulates.
-    app.world_mut().resource_mut::<Messages<KeyboardInput>>().write(KeyboardInput {
+    app.world_mut().resource_mut::<MessageReader<KeyboardInput>>().events.push(KeyboardInput {
         key_code: KeyCode::KeyA,
-        logical_key: Key::Character(ch.into()),
         state: ButtonState::Pressed,
-        text: Some(ch.into()),
-        repeat: false,
-        window: Entity::PLACEHOLDER,
+        text: Some(Arc::from(ch)),
     });
 }
 
 fn press_enter(app: &mut App) {
-    app.world_mut().resource_mut::<Messages<KeyboardInput>>().write(KeyboardInput {
+    app.world_mut().resource_mut::<MessageReader<KeyboardInput>>().events.push(KeyboardInput {
         key_code: KeyCode::Enter,
-        logical_key: Key::Enter,
         state: ButtonState::Pressed,
         text: None,
-        repeat: false,
-        window: Entity::PLACEHOLDER,
     });
 }
 
@@ -102,8 +94,8 @@ fn ask_and_wait_shows_the_box_captures_typed_text_and_resumes_with_the_answer() 
         let world = app.world_mut();
         let mut query = world.query::<(&AskBoxText, &Text2d, &Visibility)>();
         let (_, text2d, visibility) = query.iter(world).next().expect("the ask box entity should always exist");
-        assert_eq!(*visibility, Visibility::Visible, "the ask box should be visible while a question is pending");
-        assert!(text2d.0.contains("what is your name?"), "the ask box should show the real question, got: {}", text2d.0);
+        assert_eq!(visibility, Visibility::Visible, "the ask box should be visible while a question is pending");
+        assert!(text2d.value.contains("what is your name?"), "the ask box should show the real question, got: {}", text2d.value);
     }
 
     // Type "Ada" character by character, then press Enter -- all buffered
@@ -122,7 +114,7 @@ fn ask_and_wait_shows_the_box_captures_typed_text_and_resumes_with_the_answer() 
         let world = app.world_mut();
         let mut query = world.query::<(&AskBoxText, &Visibility)>();
         let (_, visibility) = query.iter(world).next().expect("the ask box entity should still exist");
-        assert_eq!(*visibility, Visibility::Hidden, "the ask box should hide itself again once answered");
+        assert_eq!(visibility, Visibility::Hidden, "the ask box should hide itself again once answered");
     }
 
     // Checked via the real on-screen watcher entity (same proven pattern
@@ -134,5 +126,5 @@ fn ask_and_wait_shows_the_box_captures_typed_text_and_resumes_with_the_answer() 
     let world = app.world_mut();
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
     let (_, text2d) = query.iter(world).next().expect("myvar's own watcher entity should exist");
-    assert_eq!(text2d.0, "myvar: Ada", "the script's own \"set myvar to answer\" should have run once the ask resumed, got: {}", text2d.0);
+    assert_eq!(text2d.value.as_ref(), "myvar: Ada", "the script's own \"set myvar to answer\" should have run once the ask resumed, got: {}", text2d.value);
 }

@@ -28,8 +28,8 @@
 //! total: tick 1 creates C1, tick 2 runs C1's own hat (mutates + creates
 //! C2), tick 3 runs C2's own hat (mutates, no further cloning).
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{despawn_pending_clones, play_queued_sounds, run_pending_threads, setup_scratch_project, spawn_pending_clones, sync_transforms_from_positions, ProjectPath, ScratchSprite};
 use std::sync::Arc;
 

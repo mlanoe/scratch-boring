@@ -28,8 +28,8 @@
 //! window-less headless app (a real, deliberately-checked risk -- see
 //! `sync_mouse_state`'s own doc comment).
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     check_key_press_hats, run_pending_threads, setup_scratch_project, stage_var_value,
     sync_keyboard_state, sync_mouse_state, ProjectPath, Vars,

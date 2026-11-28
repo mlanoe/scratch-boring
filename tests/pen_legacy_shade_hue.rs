@@ -28,8 +28,8 @@
 //! ≈ 42.5`, so the real drawn pixel should land within a couple of
 //! `u8` steps of `(42 or 43, 0, 0, 255)`.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     draw_pen_marks, run_pending_threads, setup_scratch_project, spawn_pen_canvas, sync_keyboard_state,
     sync_mouse_state, PenCanvas, ProjectPath,

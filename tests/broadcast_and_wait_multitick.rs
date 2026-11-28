@@ -3,8 +3,8 @@
 //! waits across those ticks rather than continuing prematurely or abandoning
 //! the receiver, and resumes only once all receivers finish.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     despawn_pending_clones, play_queued_sounds, run_greenflag_and_report_json, run_pending_threads,
     setup_scratch_project, spawn_pending_clones, stage_var_value, sync_transforms_from_positions,
@@ -46,7 +46,7 @@ fn broadcast_and_wait_yields_parent_across_ticks_until_receiver_loop_finishes() 
 
     let get = |app: &App, name: &'static str| {
         let vars = app.world().resource::<Vars>();
-        stage_var_value(path.clone(), vars, Arc::from(name)).to_string()
+        stage_var_value(path.clone(), &vars, Arc::from(name)).to_string()
     };
 
     // Tick 1: parent calls `broadcast "work" and wait`; receiver runs 1st

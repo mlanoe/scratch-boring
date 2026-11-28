@@ -25,8 +25,8 @@
 //! Stage    (when stage clicked): set result_stage_clicked to 1
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     check_click_hats, run_greenflag_and_report_json, run_pending_threads, setup_scratch_project,
     stage_var_value, sync_keyboard_state, sync_mouse_state, ProjectPath, Vars,

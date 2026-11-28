@@ -233,22 +233,23 @@ pub data PendingThreads:
         queue.length
 
 @schedule(Startup)
-pub def spawn_camera(mut Commands commands):
-    commands.spawn(Camera2d)
-    # A single, fixed `SpatialListener` for `sound_seteffectto`'s own PAN
-    # effect -- see `play_queued_sounds`' own doc comment for the full
-    # calibration this pairs with. A tiny ear gap (0.1 world units, NOT
-    # Bevy's own default `4.0`) deliberately -- `SpatialListener::default()`'s
-    # own gap would make even a *centered* (pan=0) sound quiet, since
-    # `rodio`'s own spatial-source formula (confirmed against real source,
-    # `rodio::source::spatial::Spatial::set_positions`) applies an inverse-
-    # square distance falloff past 1 world unit from either ear, and half
-    # of a 4.0 gap (2.0) already exceeds that. This tiny gap, paired with
-    # the emitter offset `play_queued_sounds` uses, keeps every emitter
-    # within that 1-unit no-falloff radius of both ears at every pan value
-    # -- PAN shifts the *balance* between channels without ever silently
-    # dropping the overall loudness of a project that uses it.
-    commands.spawn((Transform.IDENTITY, SpatialListener.new(0.1)))
+let main_camera = Entity(Camera2d)
+
+# A single, fixed `SpatialListener` for `sound_seteffectto`'s own PAN
+# effect -- see `play_queued_sounds`' own doc comment for the full
+# calibration this pairs with. A tiny ear gap (0.1 world units, NOT
+# Bevy's own default `4.0`) deliberately -- `SpatialListener::default()`'s
+# own gap would make even a *centered* (pan=0) sound quiet, since
+# `rodio`'s own spatial-source formula (confirmed against real source,
+# `rodio::source::spatial::Spatial::set_positions`) applies an inverse-
+# square distance falloff past 1 world unit from either ear, and half
+# of a 4.0 gap (2.0) already exceeds that. This tiny gap, paired with
+# the emitter offset `play_queued_sounds` uses, keeps every emitter
+# within that 1-unit no-falloff radius of both ears at every pan value
+# -- PAN shifts the *balance* between channels without ever silently
+# dropping the overall loudness of a project that uses it.
+@schedule(Startup)
+let spatial_listener = Entity(Transform.IDENTITY, SpatialListener.new(0.1))
 
 # Tries the real `.sb3` (zip) loader first, then falls back to the raw-JSON
 # loader -- `setup_scratch_project` (below) needs to accept either shape at
@@ -390,15 +391,15 @@ pub def setup_scratch_project(mut Commands commands, ProjectPath project_path, A
                 mut costume_handles = []
                 for i in 0..<target.costumes.length:
                     if i == target.current_costume:
-                        costume_handles.push(asset_server.load(costume_path.toString()))
+                        costume_handles.push(asset_server.load(costume_path))
                     else:
                         if let p = extract_costume_at_index_for_project(project_path.path.clone(), loaded_project.clone(), target_name.clone(), i):
-                            costume_handles.push(asset_server.load(p.toString()))
+                            costume_handles.push(asset_server.load(p))
                         else:
-                            costume_handles.push(asset_server.load(costume_path.toString()))
+                            costume_handles.push(asset_server.load(costume_path))
                 mut real_costume_root = commands.spawn((
                     ScratchSprite(target_id = target_name.clone()),
-                    Sprite.from_image(asset_server.load(costume_path.toString())),
+                    Sprite.from_image(asset_server.load(costume_path)),
                     TargetCostumeHandles(handles = costume_handles),
                     Anchor([0.0, 0.0]),
                     transform))
@@ -632,7 +633,7 @@ pub def play_queued_sounds(mut Commands commands, ProjectPath project_path, Asse
         # overload actually ran.
         let rate = pow(2.0, request.pitch / 120.0) as float32
         if let sound_path = extract_sound_to_temp_file(project_path.path.clone(), request.target_id.clone(), request.sound_name):
-            let Handle<AudioSource> handle = asset_server.load(sound_path.toString())
+            let Handle<AudioSource> handle = asset_server.load(sound_path)
             # `PlaybackSettings.DESPAWN` bound to its own local first, not
             # `PlaybackSettings.DESPAWN.with_volume(...)` chained inline --
             # the transpiler resolves a dotted associated-constant access
@@ -642,8 +643,8 @@ pub def play_queued_sounds(mut Commands commands, ProjectPath project_path, Asse
             # constant's value, then call a method on it". An intermediate
             # binding sidesteps it.
             let base_settings = PlaybackSettings.DESPAWN
-            let with_volume = base_settings.with_volume(Volume.Linear(volume / 100.0))
-            let settings = with_volume.with_speed(rate)
+            let PlaybackSettings with_volume = base_settings.with_volume(Volume.Linear(volume / 100.0))
+            let PlaybackSettings settings = with_volume.with_speed(rate)
             # `sound_seteffectto`'s own PAN effect -- `bevy_audio` has no
             # direct stereo-pan primitive of its own, only spatial audio
             # ("implemented via simple left-right stereo panning", its own
@@ -655,7 +656,7 @@ pub def play_queued_sounds(mut Commands commands, ProjectPath project_path, Asse
             if request.pan == 0.0:
                 commands.spawn((PlayingSound(target_id = request.target_id.clone()), AudioPlayer(handle), settings))
             else:
-                var mut spatial_settings = settings
+                var mut PlaybackSettings spatial_settings = settings
                 spatial_settings.spatial = true
                 # Calibrated against `spawn_camera`'s own 0.1-unit
                 # `SpatialListener` ear gap and `rodio`'s real spatial-
@@ -860,7 +861,7 @@ pub def sync_speech_bubbles(SpeechBubbleAnchor anchor, mut Text2d text2d, mut Tr
     # not the `Text2d(...)` tuple-literal form -- that hits the same
     # `[external_types]`-whitelist concern `AudioPlayer` needed) is the
     # correct shape at this exact level, not a workaround.
-    text2d.pointee = Text2d.new("{text}".to_string())
+    text2d.pointee = Text2d.new("{text}")
 
     let s = .resource.looksStates.get(anchor.target_id.clone())
     let origin = .resource.soundQueue.instance_type_of(anchor.target_id.clone())
@@ -890,7 +891,7 @@ pub def sync_variable_watchers(VariableWatcherTag tag, mut Text2d text2d, mut Vi
     # is also its own instance id (identity-seeded, same convention
     # `SoundQueue.instance_types` established).
     let value = .resource.vars.get(tag.variable_id.clone(), .resource.vars.owner_of(tag.variable_id.clone()))
-    text2d.pointee = Text2d.new("{tag.label}: {value}".to_string())
+    text2d.pointee = Text2d.new("{tag.label}: {value}")
     # `data_showvariable`/`data_hidevariable`'s own real effect --
     # same "write the real component every tick" pattern `sync_
     # visibility_and_size_from_looks_states` already uses for sprites.
@@ -910,7 +911,7 @@ pub def sync_variable_watchers(VariableWatcherTag tag, mut Text2d text2d, mut Vi
 pub def sync_reporter_watchers(ReporterWatcherTag tag, mut Text2d text2d):
     let top_frame = Frame(params = {=}, target_id = tag.target_id.clone())
     let value = eval(tag.expr.clone(), top_frame)
-    text2d.pointee = Text2d.new("{tag.label}: {value}".to_string())
+    text2d.pointee = Text2d.new("{tag.label}: {value}")
 
 # List watcher's counterpart -- unlike a variable/reporter watcher's
 # single-line "<label>: <value>", real Scratch's list box shows the
@@ -923,7 +924,7 @@ pub def sync_list_watchers(ListWatcherTag tag, mut Text2d text2d, mut Visibility
     visibility.pointee = if shown: Visibility.Visible else: Visibility.Hidden
     if shown:
         let contents = list_watcher_display_string(.resource.lists.clone(), tag.list_id.clone())
-        text2d.pointee = Text2d.new("{tag.label}\n{contents}".to_string())
+        text2d.pointee = Text2d.new("{tag.label}\n{contents}")
 
 # Keeps the ask box's real `Visibility`/`Text2d` in sync with `Vars.
 # is_asking()`/`ask_buffer` every tick -- same "write the real component
@@ -940,7 +941,7 @@ pub def sync_ask_ui(AskBoxText tag, mut Text2d text2d, mut Visibility visibility
         var mut question = ""
         if let ask = .resource.vars.front_ask():
             question = ask.question
-        text2d.pointee = Text2d.new("{question}\n{.resource.vars.ask_buffer}|".to_string())
+        text2d.pointee = Text2d.new("{question}\n{.resource.vars.ask_buffer}|")
     else:
         visibility.pointee = Visibility.Hidden
         text2d.pointee = Text2d.new("")

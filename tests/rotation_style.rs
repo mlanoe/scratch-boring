@@ -15,8 +15,8 @@
 //! DontRotate     ("don't rotate", direction -90) -> no rotation, flip_x = false
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     play_queued_sounds, run_pending_threads, setup_scratch_project, sync_transforms_from_positions,
     ProjectPath, ScratchSprite,

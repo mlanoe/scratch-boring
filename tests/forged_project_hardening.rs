@@ -15,8 +15,8 @@
 //!   `broadcast A and wait` -- unbounded native recursion (stack overflow).
 //!
 //! Each test only needs to *return*: before the fixes they hung or aborted.
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     draw_pen_marks, run_greenflag_and_report_json, run_pending_threads, setup_scratch_project,
     spawn_pen_canvas, sync_keyboard_state, sync_mouse_state, PenCanvas, ProjectPath,

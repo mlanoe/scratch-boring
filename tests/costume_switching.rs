@@ -33,8 +33,8 @@
 //! in this repo with more than one real costume asset -- see
 //! `tests/costumes.rs`).
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     run_greenflag_and_report_json, setup_scratch_project, ProjectPath, ScratchSprite,
     TargetCostumeHandles,

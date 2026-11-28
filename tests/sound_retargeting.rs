@@ -4,9 +4,8 @@
 //! dynamically update the live `PlaybackSettings` and `Transform` components
 //! each tick to reflect the new target state.
 
-use bevy::audio::AudioPlugin;
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state,
     sync_mouse_state, sync_playing_sounds, sync_spatial_playing_sounds, PlayingSound,
@@ -47,7 +46,7 @@ fn volume_and_pitch_are_dynamically_retargeted_on_playing_sound() {
             .next()
             .expect("should have spawned a PlayingSound entity");
         assert_eq!(playing.target_id.as_ref(), "Sprite1");
-        let initial_linear = settings.volume.to_linear();
+        let Volume::Linear(initial_linear) = settings.volume;
         assert!((initial_linear - 1.0).abs() < 0.001, "initial volume should be 1.0");
         assert!((settings.speed - 1.0).abs() < 0.001, "initial speed should be 1.0");
     }
@@ -69,7 +68,7 @@ fn volume_and_pitch_are_dynamically_retargeted_on_playing_sound() {
             .iter(world)
             .next()
             .expect("sound should still be playing");
-        let retargeted_linear = settings.volume.to_linear();
+        let Volume::Linear(retargeted_linear) = settings.volume;
         assert!(
             (retargeted_linear - 0.4).abs() < 0.001,
             "volume should be dynamically retargeted to 0.4, got {retargeted_linear}"

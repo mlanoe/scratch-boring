@@ -19,8 +19,8 @@
 //! set result to "done"
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state, sync_variable_watchers, ProjectPath, ScratchTimer, VariableWatcherTag};
 use std::sync::Arc;
 
@@ -44,7 +44,7 @@ fn result_text(app: &mut App) -> String {
     let world = app.world_mut();
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
     let (_, text) = query.iter(world).find(|(tag, _)| tag.label.as_ref() == "result").expect("result's own watcher entity should exist");
-    text.0.to_string()
+    text.value.to_string()
 }
 
 #[test]

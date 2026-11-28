@@ -21,8 +21,8 @@
 //! releasing the mouse stops the drag (the sprite stays put, not
 //! continuing to follow further mouse movement).
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     check_key_press_hats, handle_sprite_dragging, position_value, run_pending_threads,
     setup_scratch_project, sync_keyboard_state, sync_mouse_state, MouseState, Positions,

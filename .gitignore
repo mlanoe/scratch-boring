@@ -1,5 +1,9 @@
 /target
 .DS_Store
+# Generated Rust projects from `boring build`
+boring/*_rust/
+boring/*_rust_*/
+*.ppm
 # Phase 2 costume cache: rasterized/extracted costume images written by
 # Sb3Project::extract_current_costume_to_temp_file_for_boring, regenerated
 # on demand from the .sb3 zip -- not source, never checked in.

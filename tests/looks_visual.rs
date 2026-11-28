@@ -16,8 +16,8 @@
 //!   Sprite2: no scripts at all -- stays at its own saved-visible default
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     run_greenflag_and_report_json, run_pending_threads, setup_scratch_project, sync_keyboard_state,
     sync_mouse_state, sync_visibility_and_size_from_looks_states, ProjectPath, ScratchSprite,
@@ -62,7 +62,7 @@ fn looks_hide_sets_real_visibility_hidden_on_the_sprites_own_entity() {
     let mut query = world.query::<(&ScratchSprite, &Visibility)>();
     let found: Vec<(String, Visibility)> = query
         .iter(world)
-        .map(|(sprite, vis)| (sprite.target_id.to_string(), *vis))
+        .map(|(sprite, vis)| (sprite.target_id.to_string(), vis))
         .collect();
 
     let sprite1 = found

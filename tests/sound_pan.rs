@@ -23,9 +23,8 @@
 //! -- exactly verifiable, not approximate, since it's this project's own
 //! fixed calibration constant, not real audio output.
 
-use bevy::audio::AudioPlugin;
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state, ProjectPath};
 use std::sync::Arc;
 

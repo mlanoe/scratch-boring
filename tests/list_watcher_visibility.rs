@@ -16,8 +16,8 @@
 //! hide list "b"   -> b's watcher entity flips to Visibility::Hidden
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_list_watchers, sync_mouse_state, ListWatcherTag, ProjectPath};
 use std::sync::Arc;
 
@@ -39,7 +39,7 @@ fn show_and_hide_list_flip_the_real_watcher_visibility_component() {
 
     let world = app.world_mut();
     let mut query = world.query::<(&ListWatcherTag, &Visibility)>();
-    let mut found: Vec<(String, bool)> = query.iter(world).map(|(tag, vis)| (tag.label.to_string(), *vis == Visibility::Visible)).collect();
+    let mut found: Vec<(String, bool)> = query.iter(world).map(|(tag, vis)| (tag.label.to_string(), vis == Visibility::Visible)).collect();
     found.sort();
 
     assert_eq!(found.len(), 2, "both lists should have their own watcher entity, got: {found:?}");

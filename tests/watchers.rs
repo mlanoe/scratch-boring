@@ -14,8 +14,8 @@
 //! `tests/fibonacci.rs`'s own `fibonacci_1_repeat_until` test already
 //! derived and asserts on directly against `Vars`.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state,
     sync_mouse_state, sync_speech_bubbles, sync_variable_watchers, ProjectPath, VariableWatcherTag,
@@ -70,7 +70,7 @@ fn only_visible_watchers_are_spawned_and_show_the_correct_final_value() {
     let mut query = world.query::<(&VariableWatcherTag, &Text2d, &Visibility)>();
     let mut found: Vec<(String, String, bool)> = query
         .iter(world)
-        .map(|(tag, text, vis)| (tag.label.to_string(), text.0.clone(), *vis == Visibility::Visible))
+        .map(|(tag, text, vis)| (tag.label.to_string(), text.value.to_string(), vis == Visibility::Visible))
         .collect();
     found.sort();
 
@@ -103,5 +103,5 @@ fn watcher_label_uses_the_variables_current_name_not_a_stale_monitor_param() {
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
     let (tag, text) = query.iter(world).next().expect("one watcher entity should exist");
     assert_eq!(tag.label.as_ref(), "newName", "the label should be the variable's current name");
-    assert_eq!(text.0, "newName: 42", "not \"oldName: 42\" (the monitor's own stale params.VARIABLE)");
+    assert_eq!(text.value.as_ref(), "newName: 42", "not \"oldName: 42\" (the monitor's own stale params.VARIABLE)");
 }

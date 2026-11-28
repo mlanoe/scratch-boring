@@ -15,9 +15,8 @@
 //! Sprite1, when space key pressed:   stop all sounds
 //! ```
 
-use bevy::audio::AudioPlugin;
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     check_key_press_hats, play_queued_sounds, run_pending_threads, setup_scratch_project,
     sync_keyboard_state, sync_mouse_state, PlayingSound, ProjectPath,

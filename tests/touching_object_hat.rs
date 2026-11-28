@@ -18,7 +18,8 @@
 //! the hat fires exactly once per touch transition, not on every tick
 //! it's still touching, and fires again after a release/re-touch cycle.
 
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     check_touching_object_hats, run_pending_threads, set_position_value, setup_scratch_project,
     stage_var_value, sync_keyboard_state, sync_mouse_state, sync_scratch_timer, Positions,
@@ -33,8 +34,8 @@ fn test_app() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins((AssetPlugin::default(), ImagePlugin::default()))
-        .insert_resource(bevy::input::ButtonInput::<KeyCode>::default())
-        .insert_resource(bevy::input::ButtonInput::<MouseButton>::default())
+        .insert_resource(ButtonInput::<KeyCode>::default())
+        .insert_resource(ButtonInput::<MouseButton>::default())
         .insert_resource(ProjectPath { path })
         .add_systems(Startup, setup_scratch_project)
         .add_systems(

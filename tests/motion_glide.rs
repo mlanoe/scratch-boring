@@ -11,7 +11,8 @@
 //! `assets/glide_secs_to_xy.json`: sprite A starts at (0, 0); its
 //! green-flag script is `glide 2 secs to x: 100 y: 200`.
 
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state, sync_transforms_from_positions, ProjectPath, ScratchSprite, ScratchTimer};
 use std::sync::Arc;
 
@@ -20,8 +21,8 @@ fn test_app() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins((AssetPlugin::default(), ImagePlugin::default()))
-        .insert_resource(bevy::input::ButtonInput::<KeyCode>::default())
-        .insert_resource(bevy::input::ButtonInput::<MouseButton>::default())
+        .insert_resource(ButtonInput::<KeyCode>::default())
+        .insert_resource(ButtonInput::<MouseButton>::default())
         .insert_resource(ProjectPath { path })
         .add_systems(Startup, setup_scratch_project)
         // Deliberately no `sync_scratch_timer` -- this test drives

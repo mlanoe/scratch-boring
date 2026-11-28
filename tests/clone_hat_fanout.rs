@@ -17,8 +17,8 @@
 //! follows it in the same script even runs) queues a receiver thread for
 //! it too; tick 2 actually runs both receivers.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     despawn_pending_clones, play_queued_sounds, run_pending_threads, setup_scratch_project,
     spawn_pending_clones, sync_transforms_from_positions, ProjectPath, ScratchSprite,

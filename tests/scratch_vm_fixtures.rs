@@ -20,6 +20,9 @@
 //! real project execute correctly", the same question every other test in
 //! this repo asks.
 
+mod common;
+use common::*;
+
 use scratch_boring::{run_greenflag_and_report, run_greenflag_and_report_list};
 use std::sync::Arc;
 
@@ -130,8 +133,6 @@ fn list_monitor_rename_sb3_loads_and_runs_without_panicking() {
 #[test]
 #[ignore]
 fn list_monitor_rename_sb3_watches_only_the_stage_list_with_its_current_name() {
-    use bevy::input::ButtonInput;
-    use bevy::prelude::*;
     use scratch_boring::{setup_scratch_project, sync_list_watchers, ListWatcherTag, ProjectPath};
 
     let Some(path) = fixture_path("list-monitor-rename.sb3") else { return };
@@ -150,7 +151,7 @@ fn list_monitor_rename_sb3_watches_only_the_stage_list_with_its_current_name() {
     let mut query = world.query::<(&ListWatcherTag, &Text2d)>();
     let mut found: Vec<(String, String)> = query
         .iter(world)
-        .map(|(tag, text)| (tag.label.to_string(), text.0.clone()))
+        .map(|(tag, text)| (tag.label.to_string(), text.value.to_string()))
         .collect();
     found.sort();
 
@@ -358,8 +359,6 @@ fn origin_sb3_loads_despite_its_own_independent_nested_zip() {
 #[test]
 #[ignore]
 fn cloud_variables_limit_sb3_shows_all_ten_stage_cloud_watchers() {
-    use bevy::input::ButtonInput;
-    use bevy::prelude::*;
     use scratch_boring::{setup_scratch_project, sync_variable_watchers, ProjectPath, VariableWatcherTag};
 
     let Some(path) = fixture_path("cloud_variables_limit.sb3") else { return };
@@ -378,7 +377,7 @@ fn cloud_variables_limit_sb3_shows_all_ten_stage_cloud_watchers() {
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
     let mut found: Vec<(String, String)> = query
         .iter(world)
-        .map(|(tag, text)| (tag.label.to_string(), text.0.clone()))
+        .map(|(tag, text)| (tag.label.to_string(), text.value.to_string()))
         .collect();
     found.sort();
 
@@ -405,8 +404,6 @@ fn cloud_variables_limit_sb3_shows_all_ten_stage_cloud_watchers() {
 #[test]
 #[ignore]
 fn monitored_variables_sb3_shows_both_sprite_local_watchers_with_their_real_values() {
-    use bevy::input::ButtonInput;
-    use bevy::prelude::*;
     use scratch_boring::{setup_scratch_project, sync_variable_watchers, ProjectPath, VariableWatcherTag};
 
     let Some(path) = fixture_path("monitored_variables.sb3") else { return };
@@ -425,7 +422,7 @@ fn monitored_variables_sb3_shows_both_sprite_local_watchers_with_their_real_valu
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
     let mut found: Vec<(String, String)> = query
         .iter(world)
-        .map(|(tag, text)| (tag.label.to_string(), text.0.clone()))
+        .map(|(tag, text)| (tag.label.to_string(), text.value.to_string()))
         .collect();
     found.sort();
 
@@ -450,8 +447,6 @@ fn monitored_variables_sb3_shows_both_sprite_local_watchers_with_their_real_valu
 #[test]
 #[ignore]
 fn edge_triggered_hat_sb3_fires_once_at_the_first_tick() {
-    use bevy::input::ButtonInput;
-    use bevy::prelude::*;
     use scratch_boring::{
         check_greater_than_hats, play_queued_sounds, run_pending_threads, setup_scratch_project,
         sync_keyboard_state, sync_mouse_state, sync_scratch_timer, Positions, ProjectPath,
@@ -535,8 +530,6 @@ fn edge_triggered_hat_sb3_fires_once_at_the_first_tick() {
 #[test]
 #[ignore]
 fn monitors_sb3_watches_all_four_variables_stage_and_sprite_local_alike() {
-    use bevy::input::ButtonInput;
-    use bevy::prelude::*;
     use scratch_boring::{
         play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state,
         sync_mouse_state, sync_reporter_watchers, sync_speech_bubbles, sync_variable_watchers,
@@ -571,7 +564,7 @@ fn monitors_sb3_watches_all_four_variables_stage_and_sprite_local_alike() {
     let mut query = world.query::<(&VariableWatcherTag, &Text2d, &Visibility)>();
     let mut found: Vec<(String, String, bool)> = query
         .iter(world)
-        .map(|(tag, text, vis)| (tag.label.to_string(), text.0.clone(), *vis == Visibility::Visible))
+        .map(|(tag, text, vis)| (tag.label.to_string(), text.value.to_string(), vis == Visibility::Visible))
         .collect();
     found.sort();
 
@@ -591,7 +584,7 @@ fn monitors_sb3_watches_all_four_variables_stage_and_sprite_local_alike() {
     let mut reporter_query = world.query::<(&ReporterWatcherTag, &Text2d)>();
     let mut reporters: Vec<(String, String)> = reporter_query
         .iter(world)
-        .map(|(tag, text)| (tag.label.to_string(), text.0.clone()))
+        .map(|(tag, text)| (tag.label.to_string(), text.value.to_string()))
         .collect();
     reporters.sort();
 
@@ -682,8 +675,6 @@ fn monitors_sb3_watches_all_four_variables_stage_and_sprite_local_alike() {
 #[test]
 #[ignore]
 fn timer_monitor_sb3_watches_the_target_agnostic_timer_reporter() {
-    use bevy::input::ButtonInput;
-    use bevy::prelude::*;
     use scratch_boring::{
         setup_scratch_project, sync_reporter_watchers, ProjectPath, ReporterWatcherTag,
     };
@@ -704,7 +695,7 @@ fn timer_monitor_sb3_watches_the_target_agnostic_timer_reporter() {
     let mut query = world.query::<(&ReporterWatcherTag, &Text2d)>();
     let found: Vec<(String, String)> = query
         .iter(world)
-        .map(|(tag, text)| (tag.label.to_string(), text.0.clone()))
+        .map(|(tag, text)| (tag.label.to_string(), text.value.to_string()))
         .collect();
 
     assert_eq!(found, vec![("timer".to_string(), "timer: 0".to_string())]);

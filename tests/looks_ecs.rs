@@ -19,8 +19,8 @@
 //! documented 40x40 default -- half-height 20, plus the fixed 10px
 //! padding `sync_speech_bubbles` adds -- expected offset 30.0).
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state,
     sync_mouse_state, sync_speech_bubbles, ProjectPath, SpeechBubbleAnchor,
@@ -65,6 +65,6 @@ fn sprite1s_bubble_anchor_gets_the_final_text_and_sits_above_the_sprite() {
         .iter(world)
         .find(|(anchor, ..)| anchor.target_id.as_ref() == "Sprite1")
         .expect("Sprite1 should have its own SpeechBubbleAnchor+Text2d child entity");
-    assert_eq!(text.0, "Hmm...", "the think should have overwritten the earlier say");
+    assert_eq!(text.value.as_ref(), "Hmm...", "the think should have overwritten the earlier say");
     assert_eq!(transform.translation.y, 30.0, "the bubble anchor's own local translation should sit above Sprite1's placeholder half-height (20) plus the fixed 10px padding");
 }

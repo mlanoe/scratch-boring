@@ -10,8 +10,8 @@
 //! have -- it doesn't actually *run* until the following tick. Every test
 //! here calls `app.update()` twice for that reason.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     despawn_pending_clones, play_queued_sounds, run_pending_threads, setup_scratch_project,
     spawn_pending_clones, sync_transforms_from_positions, ProjectPath, ScratchSprite,

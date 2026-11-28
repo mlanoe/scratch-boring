@@ -26,8 +26,8 @@
 //! every assertion below only cares about crossing the 0.05 threshold, not
 //! an exact value.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     check_greater_than_hats, play_queued_sounds, run_greenflag_and_report_json,
     run_pending_threads, setup_scratch_project, stage_var_value, sync_keyboard_state,

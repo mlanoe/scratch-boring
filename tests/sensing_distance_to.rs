@@ -12,8 +12,8 @@
 //! sprite-side variables at their unset defaults -- caught by an actual
 //! assertion failure, not a build error).
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state,
     sync_variable_watchers, ProjectPath, VariableWatcherTag,
@@ -55,7 +55,7 @@ fn distance_to_a_sprite_and_the_mouse_reports_real_positions() {
 
     let world = app.world_mut();
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
-    let mut found: Vec<(String, String)> = query.iter(world).map(|(tag, text)| (tag.label.to_string(), text.0.clone())).collect();
+    let mut found: Vec<(String, String)> = query.iter(world).map(|(tag, text)| (tag.label.to_string(), text.value.to_string())).collect();
     found.sort();
 
     assert_eq!(found.len(), 2, "expected both Stage variables to have their own watcher entity, got: {found:?}");
@@ -79,7 +79,7 @@ fn distance_to_from_the_stage_itself_always_reports_10000() {
     let world = app.world_mut();
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
     let (_, text2d) = query.iter(world).next().expect("stage_dist's own watcher entity should exist");
-    assert_eq!(text2d.0, "stage_dist: 10000");
+    assert_eq!(text2d.value.as_ref(), "stage_dist: 10000");
 }
 
 /// A nonexistent sprite target in `sensing_distanceto` always reports `10000`
@@ -92,5 +92,5 @@ fn distance_to_nonexistent_sprite_reports_10000() {
     let world = app.world_mut();
     let mut query = world.query::<(&VariableWatcherTag, &Text2d)>();
     let (_, text2d) = query.iter(world).next().expect("dist_missing's own watcher entity should exist");
-    assert_eq!(text2d.0, "dist_missing: 10000");
+    assert_eq!(text2d.value.as_ref(), "dist_missing: 10000");
 }

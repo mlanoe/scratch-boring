@@ -2,6 +2,14 @@
 name = "scratch-boring"
 version = "0.1.0"
 main = "boring/scratch.br"
+ecs = "boring"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+zip = "2"
+resvg = "0.48.1"
+chrono = "0.4"
 
 # The exact-arithmetic tower (BigUint/BigInt/BigFraction/their error enums)
 # used to be embedded directly in boring/scratch.br. It now lives in the
@@ -32,30 +40,7 @@ numlib = "../boring-numlib"
 # [deps] above), while ScratchNumber/ScratchNumberKind (built on top of them)
 # stay in boring/scratch.br. Nothing extra is needed in this file for either
 # of these -- [external_types] only matters for Bevy's own tuple-struct types.
-[external_types]
-include = ["../boring-bevylib/external_types.toml"]
-# `AudioPlayer` (bevy_audio, Phase 2 Sound category) -- not in boring's
-# built-in `KNOWN_EXTERNAL_TUPLE_STRUCTS` nor boring-bevylib's shared list
-# yet, hand-verified against bevy_audio-0.19.0's `pub struct
-# AudioPlayer<Source = AudioSource>(pub Handle<Source>)` before adding.
-# Project-specific supplement (not touched in boring-bevylib, since no
-# other Boring+Bevy game has needed audio yet) -- purely additive, folds in
-# alongside the included list above (this file's own `[external_types]`
-# section allows one `include` plus its own `tuple_structs` key at once).
-#
-# `Anchor` (bevy_sprite, speech-bubble positioning) -- hand-verified
-# against bevy_sprite-0.19.1's `pub struct Anchor(pub Vec2)` (`sprite.rs`)
-# before adding. Used to make a speech bubble's `Text2d` grow *upward*
-# from its own anchor entity's `Transform` origin rather than being
-# centered on it.
-tuple_structs = ["AudioPlayer", "Anchor"]
 
-# Pulls in the shared Bevy derive-macro whitelist (Component/Resource/Event/
-# Deref) -- see ../boring-bevylib/derives.toml. Unused until Phase 2 adds the
-# `bevy` dependency, but declared now so the Phase 2 diff doesn't also need
-# to touch this file.
-[derives]
-include = ["../boring-bevylib/derives.toml"]
 
 # Argument-borrow whitelist for boring/scratch.br's costume extraction
 # (`extract_current_costume_to_temp_file`), which replaced the hand-written

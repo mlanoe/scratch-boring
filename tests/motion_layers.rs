@@ -22,8 +22,8 @@
 //!   below both A and B.
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state, sync_z_from_layer_orders, ProjectPath, ScratchSprite};
 use std::collections::HashMap;
 use std::sync::Arc;

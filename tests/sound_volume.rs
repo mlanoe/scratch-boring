@@ -17,9 +17,8 @@
 //!   play sound "beep"
 //! ```
 
-use bevy::audio::AudioPlugin;
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state, ProjectPath};
 use std::sync::Arc;
 
@@ -50,6 +49,6 @@ fn sound_play_applies_the_clamped_current_volume_to_the_real_playback_settings()
         .iter(world)
         .next()
         .expect("sound_play should have spawned one entity with real PlaybackSettings");
-    let linear = settings.volume.to_linear();
+    let Volume::Linear(linear) = settings.volume;
     assert!((linear - 1.0).abs() < 0.001, "80 + 1000 clamped to 100 -> full linear volume (1.0), got {linear}");
 }

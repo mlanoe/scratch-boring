@@ -8,8 +8,8 @@
 //! - `letter 1.5 of "abc"` is "a" (`charAt` truncation)
 //! - `insert "x" at last` appends (`toListIndex(index, length + 1)`)
 //! - `stop all` ends every thread; `stop other scripts in sprite` ends the others
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     run_greenflag_and_report_json, run_greenflag_and_report_list_json, run_pending_threads,
     setup_scratch_project, sync_keyboard_state, sync_mouse_state, PendingThreads, ProjectPath,

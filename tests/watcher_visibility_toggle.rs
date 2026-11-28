@@ -11,8 +11,8 @@
 //! hide variable "b"   -> b's watcher entity flips to Visibility::Hidden
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     play_queued_sounds, run_pending_threads, setup_scratch_project, sync_keyboard_state,
     sync_mouse_state, sync_variable_watchers, ProjectPath, VariableWatcherTag,
@@ -42,7 +42,7 @@ fn show_and_hide_variable_flip_the_real_watcher_visibility_component() {
     let mut query = world.query::<(&VariableWatcherTag, &Visibility)>();
     let mut found: Vec<(String, bool)> = query
         .iter(world)
-        .map(|(tag, vis)| (tag.label.to_string(), *vis == Visibility::Visible))
+        .map(|(tag, vis)| (tag.label.to_string(), vis == Visibility::Visible))
         .collect();
     found.sort();
 

@@ -12,8 +12,8 @@
 //! `assets/sensing_resettimer.json`: Sprite1's green-flag script is just
 //! `reset timer`.
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{run_pending_threads, setup_scratch_project, sync_keyboard_state, sync_mouse_state, sync_scratch_timer, ProjectPath, ScratchTimer};
 use std::sync::Arc;
 

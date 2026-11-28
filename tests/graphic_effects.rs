@@ -27,8 +27,8 @@
 //! graphic_effect_clear.json:       set to 50; clear graphic effects         -> reset 0, alpha 1.0
 //! ```
 
-use bevy::input::ButtonInput;
-use bevy::prelude::*;
+mod common;
+use common::*;
 use scratch_boring::{
     run_pending_threads, setup_scratch_project, sync_ghost_effect_from_looks_states,
     sync_keyboard_state, sync_mouse_state, ProjectPath, ScratchSprite,
@@ -65,7 +65,7 @@ fn sprite1_alpha_after_greenflag(fixture: &str) -> f32 {
         .iter(world)
         .find(|(s, _)| s.target_id.as_ref() == "Sprite1")
         .expect("Sprite1 should have a ScratchSprite+Sprite entity");
-    sprite.color.alpha()
+    sprite.color.a
 }
 
 #[test]
