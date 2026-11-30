@@ -47,8 +47,8 @@ int64? checked_i128_to_i64(int128 v):
         nil
 
 int64 gcd_i64(int64 a, int64 b):
-    var mut x = a
-    var mut y = b
+    mut x = a
+    mut y = b
     while y != (0 as int64):
         let t = y.clone()
         y = x % y
@@ -352,8 +352,8 @@ ScratchNumber make_fraction_i64(int64 n_in, int64 d_in):
     let i64_min = -9223372036854775807 - 1
     if n_in == i64_min or d_in == i64_min:
         return make_fraction_big(BigInt.from_i64(n_in), BigInt.from_i64(d_in))
-    var mut n = n_in
-    var mut d = d_in
+    mut n = n_in
+    mut d = d_in
     if d < (0 as int64):
         n = (0 as int64) - n
         d = (0 as int64) - d
@@ -368,8 +368,8 @@ ScratchNumber make_fraction_i64(int64 n_in, int64 d_in):
         ScratchNumber(kind = ScratchNumberKind.Frac(rn, rd))
 
 ScratchNumber make_fraction_big(BigInt n_in, BigInt d_in):
-    var mut n = n_in
-    var mut d = d_in
+    mut n = n_in
+    mut d = d_in
     if d.is_negative():
         n = n.negate()
         d = d.negate()
@@ -477,7 +477,7 @@ ScratchNumber rem_big_tier(BigInt n1, BigInt d1, BigInt n2, BigInt d2):
     let d = d1.mul(d2)
     var r = try na.divmod(nb.clone()) else (BigInt.from_i64(0), BigInt.from_i64(0))
     let (_, rr) = r
-    var mut rem = rr
+    mut rem = rr
     if !rem.is_zero() and rem.is_negative() != nb.is_negative():
         rem = rem.add(nb)
     make_fraction_big(rem, d)

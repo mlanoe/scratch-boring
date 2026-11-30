@@ -17,7 +17,7 @@
 # code lives in, so `pub` here only matters for `tests/*.rs` (a separate
 # crate) -- see each type's own comment for which ones need it.
 #
-# ─── Why this port was possible now, and wasn't before ──────────────────────
+# â”€â”€â”€ Why this port was possible now, and wasn't before â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # The original file's own doc comment named exactly two reasons it stayed
 # hand-written Rust: (1) Boring had no field-renaming for `@derive(Deserialize)`
 # (fixed 2026-08-22, `boring` commit c35be74), and (2) most of its own JSON
@@ -35,7 +35,7 @@
 # file's own behavior via `boring build` + `cargo test`, matching every other
 # Boring-authored part of this project).
 #
-# ─── Deliberate deviations from the original Rust file ──────────────────────
+# â”€â”€â”€ Deliberate deviations from the original Rust file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # - No `Sb3LoadError` enum. The original's own Boring-integration section
 #   already collapsed every fallible load into `Option<Sb3Project>`
 #   (`load_for_boring`/`load_json_for_boring`) because "`Result<_,
@@ -1134,10 +1134,10 @@ def string? read_project_json_from_zip(string sb3Path):
     guard let file = fileOpt else return nil
     let archiveOpt = try? ZipArchive.new(file)
     guard let archiveFixed = archiveOpt else return nil
-    var mut archive = archiveFixed
+    mut archive = archiveFixed
     let entryCount = ZipArchive.len(archive)
     var string? foundName = nil
-    var mut i = 0 as uint
+    mut i = 0 as uint
     while i < entryCount:
         let indexedOpt = try? ZipArchive.byIndex(archive, i)
         if let entry = indexedOpt:
@@ -1149,14 +1149,14 @@ def string? read_project_json_from_zip(string sb3Path):
     guard let entryName = foundName else return nil
     let entryOpt = try? ZipArchive.byName(archive, entryName)
     guard let entryFixed = entryOpt else return nil
-    var mut entry = entryFixed
+    mut entry = entryFixed
     if entry.size() > MAX_ZIP_ENTRY_BYTES:
         return nil
     mut [uint8] buf = []
     # Bounded read: `entry.size()` is only the *declared* size; a forged zip can
     # declare 1 KB over a deflate stream that inflates to gigabytes. Cap what is
     # actually decompressed at the limit + 1 byte, and reject if it hit it.
-    var mut limited = Read.take(entry, MAX_ZIP_ENTRY_BYTES + (1 as uint64))
+    mut limited = Read.take(entry, MAX_ZIP_ENTRY_BYTES + (1 as uint64))
     let bytesReadOpt = try? Read.readToEnd(limited, buf)
     guard let bytesRead = bytesReadOpt else return nil
     if (buf.length as uint64) > MAX_ZIP_ENTRY_BYTES:

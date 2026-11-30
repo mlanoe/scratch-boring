@@ -633,8 +633,8 @@ enum FrameKind:
 @derive(Debug, Clone, Default)
 struct Thread:
     string target_id
-    var mut [ExecFrame] stack
-    var mut [ReceiverScript] spawned
+    mut [ExecFrame] stack
+    mut [ReceiverScript] spawned
     string hat_id
     int wait_token
 
@@ -702,7 +702,7 @@ struct Frame:
     req ScratchValue get(string name):
         params[name] else ScratchValue.Num(ScratchNumber.from_i64(0))
 
-# ── Slot metadata for compile-time / link-time variable indexing ───────────
+# â”€â”€ Slot metadata for compile-time / link-time variable indexing â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 struct VarSlots:
     {string=int} slots
     {string=bool} is_local
@@ -722,15 +722,15 @@ struct VarSlots:
 # for backward compatibility, watchers, dynamic `sensing_of`, and tests.
 @resource
 pub data Vars:
-    var mut [ScratchValue] globals
-    var mut {string=[ScratchValue]} local_table
-    var mut {string=int} var_slot
-    var mut {string=bool} var_is_local
-    var mut {string=string} var_owner
-    var mut {string=bool} watcher_visible
-    var mut string answer
-    var mut {string=string} var_name_lookup
-    var mut {string={string=string}} local_var_name_lookup
+    mut [ScratchValue] globals
+    mut {string=[ScratchValue]} local_table
+    mut {string=int} var_slot
+    mut {string=bool} var_is_local
+    mut {string=string} var_owner
+    mut {string=bool} watcher_visible
+    mut string answer
+    mut {string=string} var_name_lookup
+    mut {string={string=string}} local_var_name_lookup
 
     # Direct slot-based access (used by interpreter for O(1) performance):
     req ScratchValue get_global(int slot):
@@ -891,11 +891,11 @@ pub data Vars:
     # natural choice over `SoundQueue` (this session's usual fallback) --
     # `answer` already lives here, and an ask queue is conceptually
     # "answer, but not resolved yet" rather than anything sound-related.
-    var mut [PendingAsk] ask_queue
+    mut [PendingAsk] ask_queue
     # What's been typed so far for the *front* of `ask_queue` -- reset to
     # `""` once that entry is answered and the next one (if any) becomes
     # the new front.
-    var mut string ask_buffer
+    mut string ask_buffer
     var int next_ask_id
     # Starts at `-1` (no real `ask_id` is ever negative) so a thread whose
     # own `ask_id` happens to be `0` isn't accidentally treated as already
@@ -929,7 +929,7 @@ pub data Vars:
 # not just a style choice.
 @resource
 pub data Lists:
-    var mut {string=[ScratchValue]} table
+    mut {string=[ScratchValue]} table
     # `data_showlist`/`data_hidelist`'s own state -- same shape and same
     # reasoning as `Vars.watcher_visible`: whether each list's on-stage
     # watcher is currently shown, keyed by the same list id `table` uses.
@@ -940,7 +940,7 @@ pub data Lists:
     # every list watcher regardless, with the real, dynamic on/off state
     # read from here every tick (`sync_list_watchers`), the same upgrade
     # `data_showvariable`/`data_hidevariable` already drove for `Vars`.
-    var mut {string=bool} watcher_visible
+    mut {string=bool} watcher_visible
     # Sprite-local list support -- same shape and reasoning as `Vars.
     # var_owner`/`.local_table` (see their own doc comments): a sprite-
     # local list is per-*clone-instance*, `list_owner` is list id -> owning
@@ -949,8 +949,8 @@ pub data Lists:
     # `Vars.local_var_name_lookup` -- real Scratch has no "list of
     # [sprite]" cross-sprite reporter (unlike `sensing_of` for variables),
     # so there's no scoped-name-resolution story for lists at all.
-    var mut {string=string} list_owner
-    var mut {string={string=[ScratchValue]}} local_table
+    mut {string=string} list_owner
+    mut {string={string=[ScratchValue]}} local_table
 
     # `calling_instance_id` is whichever instance's script is doing the
     # reading/writing -- `frame.target_id`/`scope.target_id` at every real
@@ -1186,7 +1186,7 @@ struct Position:
 # entity's `Transform` once per tick, after scripts have run.
 @resource
 pub data Positions:
-    var mut {string=Position} table
+    mut {string=Position} table
 
     req Position get(string target_id):
         table[target_id] else Position(x = 0.0, y = 0.0, direction = 90.0)
@@ -1255,7 +1255,7 @@ struct LooksState:
 
 @resource
 pub data LooksStates:
-    var mut {string=LooksState} table
+    mut {string=LooksState} table
 
     req LooksState get(string target_id):
         table[target_id] else LooksState(visible = true, size = 100.0, costume_index = 0, ghost = 0.0)
@@ -1283,7 +1283,7 @@ pub data LooksStates:
 # call to still end up above/below everything, including that change).
 @resource
 pub data LayerOrders:
-    var mut {string=int} table
+    mut {string=int} table
 
     req int get(string target_id):
         table[target_id] else 0
@@ -1306,7 +1306,7 @@ pub data LayerOrders:
     # (some other entry is the real max/min either way). Used to iterate
     # `table.values()` (not `for id, v in table:` id/value destructuring)
     # to sidestep a real `boring` transpiler bug: a *content-mutable*
-    # (`var mut {K=V}`, as `table` is) dict field's 2-var destructuring,
+    # (`mut {K=V}`, as `table` is) dict field's 2-var destructuring,
     # iterated from inside its own struct's method body, mis-transpiled
     # through the array-style auto-enumerate path (`v` bound to the whole
     # `(id, v)` tuple instead of just the value -- confirmed with a real
@@ -1370,8 +1370,8 @@ pub data LayerOrders:
         let n = ids.length
         var i = 0
         while i < n:
-            var mut min_idx = i
-            var mut j = i + 1
+            mut min_idx = i
+            mut j = i + 1
             while j < n:
                 if orders[j] < orders[min_idx]:
                     min_idx = j
@@ -1385,7 +1385,7 @@ pub data LayerOrders:
                 ids[min_idx] = tmp_id
             i += 1
         # Find target_id's own current rank in the now-sorted list.
-        var mut rank = -1
+        mut rank = -1
         var k = 0
         while k < n:
             if ids[k] == target_id:
@@ -1430,8 +1430,8 @@ pub data LayerOrders:
         let n = ids.length
         var i = 0
         while i < n:
-            var mut min_idx = i
-            var mut j = i + 1
+            mut min_idx = i
+            mut j = i + 1
             while j < n:
                 if orders[j] < orders[min_idx]:
                     min_idx = j
@@ -1619,7 +1619,7 @@ def float32 current_loudness():
 # Scratch's own "any" semantics, not just "any of the 41 covered above".
 @resource
 pub data KeyboardState:
-    var mut [string] pressed_keys
+    mut [string] pressed_keys
     var bool any_key_pressed
 
     req bool is_pressed(string key_option):
@@ -1652,7 +1652,7 @@ pub data MouseState:
 # input each tick), so no parameter-count pressure the way `SoundQueue`'s
 # own fields have. `dragging_id` is `""` when nothing's being dragged
 # (same "empty string means none" convention `BackdropSwitchHats.last_
-# backdrop_name`'s own seed uses, not an `Option` -- `var mut string`
+# backdrop_name`'s own seed uses, not an `Option` -- `mut string`
 # stays a plain field either way). `offset_x`/`offset_y` are the fixed
 # "grab point" gap between the sprite's own position and the mouse at the
 # moment the drag started (`pos - mouse`, computed once), added back to
@@ -1671,7 +1671,7 @@ pub data MouseState:
 # component's own screen/canvas-specific sign juggling).
 @resource
 pub data DragState:
-    var mut string dragging_id
+    mut string dragging_id
     var float32 offset_x
     var float32 offset_y
 
@@ -1729,7 +1729,7 @@ pub data Rng:
     # One xorshift64 step: advances `state` and returns it directly as the
     # next pseudorandom `uint64`.
     def uint64 next_u64():
-        var mut x = state
+        mut x = state
         x = x ^ (x << 13)
         x = x ^ (x >> 7)
         x = x ^ (x << 17)
@@ -1793,7 +1793,7 @@ struct TouchingObjectHat:
 
 @resource
 pub data TouchingObjectHats:
-    var mut [TouchingObjectHat] hats
+    mut [TouchingObjectHat] hats
 
 # One `event_whengreaterthan` hat -- `menu` is the WHENGREATERTHANMENU
 # field ("TIMER" or "LOUDNESS"; only "TIMER" is supported, see
@@ -1814,7 +1814,7 @@ struct GreaterThanHat:
 
 @resource
 pub data GreaterThanHats:
-    var mut [GreaterThanHat] hats
+    mut [GreaterThanHat] hats
 
 # One `event_whenbackdropswitchesto` hat -- BACKDROP is a plain field (a
 # dropdown of backdrop *names*, not a menu-shadow input), matching real
@@ -1837,14 +1837,14 @@ struct BackdropSwitchHat:
 
 @resource
 pub data BackdropSwitchHats:
-    var mut [BackdropSwitchHat] hats
+    mut [BackdropSwitchHat] hats
     # The Stage's own backdrop name as of the last tick `check_backdrop_
     # switch_hats` ran -- seeded at Startup to the Stage's real *initial*
     # backdrop (`initial_backdrop_name`, `linker.br`), not an empty
     # string, so a project whose very first backdrop happens to share a
     # name with one of these hats doesn't spuriously fire on tick 0 (no
     # actual *switch* has happened yet).
-    var mut string last_backdrop_name
+    mut string last_backdrop_name
 
 # One `sound_play` request -- which target's sound to play (a sound is
 # selected by *name*, scoped to whichever sprite/Stage owns it, matching
@@ -1979,9 +1979,9 @@ def PenColor pen_color_of(PenState s):
     let p = v * (1.0 - sat)
     let q = v * (1.0 - (sat * f))
     let t = v * (1.0 - (sat * (1.0 - f)))
-    var mut r = v
-    var mut g = t
-    var mut b = p
+    mut r = v
+    mut g = t
+    mut b = p
     if i == 1:
         r = q
         g = v
@@ -2128,7 +2128,7 @@ def Rgb01 hue100_to_full_rgb(float32 hue100):
     let q = 1.0 - f
     let t = f
     var r = 1.0
-    var mut g = t
+    mut g = t
     var b = 0.0
     if i == 1:
         r = q
@@ -2205,9 +2205,9 @@ def bool pen_colors_touch(PenColor a, PenColor b):
 # assets to actually finish decoding (`render_stamp_for_test`'s own doc
 # comment, `pen.br`, on why `MinimalPlugins` alone can't do that).
 def bool scan_scene_for_color(SoundQueue sound_queue, isize min_x, isize max_x, isize min_y, isize max_y, PenColor target):
-    var mut py = min_y
+    mut py = min_y
     while py <= max_y:
-        var mut px = min_x
+        mut px = min_x
         while px <= max_x:
             let pixel = sound_queue.get_scene_pixel(px, py)
             if pen_colors_touch(pixel, target):
@@ -2243,14 +2243,14 @@ def PenColor sample_sprite_color([uint8] pixels, float32 src_width, float32 src_
     let local_y = (0.0 - (sin_r * dx)) + (cos_r * dy)
     if local_x < min_lx or local_x > max_lx or local_y < min_ly or local_y > max_ly:
         return PenColor(r = 0.0, g = 0.0, b = 0.0, a = 0.0)
-    var mut u = (local_x + eff_cx) / dest_width
+    mut u = (local_x + eff_cx) / dest_width
     let v = (dest_center_y - local_y) / dest_height
     if flip:
         u = 1.0 - u
     let src_w = src_width
     let src_h = src_height
-    var mut sx = (u * src_w) as isize
-    var mut sy = (v * src_h) as isize
+    mut sx = (u * src_w) as isize
+    mut sy = (v * src_h) as isize
     let src_w_i = src_w as isize
     let src_h_i = src_h as isize
     if sx < 0:
@@ -2277,9 +2277,9 @@ def PenColor sample_sprite_color([uint8] pixels, float32 src_width, float32 src_
 # for any pixel where the sprite's own costume matches mask_color, checks whether
 # the scene (stage background, pen marks, or other sprites) matches target_color.
 def bool scan_scene_for_color_touching_color(SoundQueue sound_queue, [uint8] sprite_pixels, float32 src_w, float32 src_h, float32 dest_w, float32 dest_h, float32 dest_cx, float32 dest_cy, float32 sprite_x, float32 sprite_y, float32 direction, string rotation_style, isize min_x, isize max_x, isize min_y, isize max_y, PenColor mask_color, PenColor target_color):
-    var mut py = min_y
+    mut py = min_y
     while py <= max_y:
-        var mut px = min_x
+        mut px = min_x
         while px <= max_x:
             let sprite_color = sample_sprite_color(sprite_pixels, src_w, src_h, dest_w, dest_h, dest_cx, dest_cy, sprite_x, sprite_y, direction, rotation_style, px, py)
             if sprite_color.a > 0.05 and pen_colors_touch(sprite_color, mask_color):
@@ -2361,9 +2361,9 @@ def [uint8] blank_scene_composite_data():
 
 @resource
 pub data SoundQueue:
-    var mut [SoundRequest] play_queue
+    mut [SoundRequest] play_queue
     var bool stop_all_requested
-    var mut {string=float32} volumes
+    mut {string=float32} volumes
     # Every target's current PITCH effect value (semitones*10, real
     # Scratch's own `-360..360`/default-0 range) -- same "fold into
     # `SoundQueue`, not its own resource" reasoning as `volumes` just
@@ -2373,7 +2373,7 @@ pub data SoundQueue:
     # are write-only), so there's nothing observable to get wrong by
     # omitting it, same reasoning `LooksState.ghost`'s own doc comment
     # already established for six of Looks' seven graphic effects.
-    var mut {string=float32} pitches
+    mut {string=float32} pitches
     # Every target's current PAN effect value (-100..100, real Scratch's
     # own range/default-0). Same "fold into `SoundQueue`, not its own
     # resource" reasoning as `volumes`/`pitches` just above. Unlike
@@ -2384,13 +2384,13 @@ pub data SoundQueue:
     # documented trade-offs (this project's own honest, verified-not-
     # guessed approximation of a true stereo pan law, `bevy_audio` having
     # no direct pan primitive of its own).
-    var mut {string=float32} pans
+    mut {string=float32} pans
     # Every target's non-ghost graphic effect values (`color`/`fisheye`/
     # `whirl`/`pixelate`/`mosaic`/`brightness`), keyed `"<target>|<effect>"`
     # -- same "fold into `SoundQueue`" reasoning as `pans` (the 16-
     # `SystemParam` ceiling). Absent key = default 0. Rendered by
     # `sync_graphic_effects` (`scratch.br`) via `effects.br`.
-    var mut {string=float32} effects
+    mut {string=float32} effects
     # Every target's *current* rotation style ("all around"/"left-right"/
     # "don't rotate", real Scratch's own three exact strings). Same "fold
     # into `SoundQueue`, not its own resource" reasoning as `volumes`/
@@ -2412,7 +2412,7 @@ pub data SoundQueue:
     # directly by `tag.target_id` in `sync_transforms_from_positions` --
     # no origin resolution needed there, unlike `TargetCostumes`/
     # `TargetCostumeDims`, since this is genuinely per-instance already.
-    var mut {string=string} rotation_styles
+    mut {string=string} rotation_styles
     # Type/Instance-model additions for clone support (`control_create_
     # clone_of`/`control_start_as_clone`/`control_delete_this_clone`) --
     # folded onto this already-threaded resource for the exact same reason
@@ -2429,7 +2429,7 @@ pub data SoundQueue:
     # freshly synthesized (`next_clone_id`, below) and maps to the real
     # origin, propagated transitively so cloning a clone still resolves to
     # the true origin, not an intermediate clone.
-    var mut {string=string} instance_types
+    mut {string=string} instance_types
     # Monotonic, never reused (even once a clone is deleted) -- so two
     # clones can never collide just because one was deleted and another
     # created later.
@@ -2439,10 +2439,10 @@ pub data SoundQueue:
     # already defers its own entity spawn to `play_queued_sounds`) -- it
     # copies per-instance resource state synchronously, then queues the
     # rest here for `spawn_pending_clones`.
-    var mut [CloneRequest] clone_requests
+    mut [CloneRequest] clone_requests
     # Same deferral, for `control_delete_this_clone` -- drained by
     # `despawn_pending_clones`.
-    var mut [string] despawn_requests
+    mut [string] despawn_requests
     # Real Scratch's own global clone cap (scratch-vm's `Clone.MAX_CLONES`,
     # 300) -- a plain counter, cheaper to check on every `create clone of`
     # than scanning `instance_types` for a live count each time.
@@ -2455,10 +2455,10 @@ pub data SoundQueue:
     # gates the per-tick scene compositor.
     var bool touching_color_used
     var [string] stop_other_requests
-    var mut [string] restart_hat_requests
+    mut [string] restart_hat_requests
     var int next_wait_token
-    var mut {string=int} active_wait_counts
-    var mut [Thread] waiting_spawned_threads
+    mut {string=int} active_wait_counts
+    mut [Thread] waiting_spawned_threads
     var string synced_backdrop_name
     # Nesting depth of `drive_thread_to_completion` (a `broadcast and wait` whose
     # receiver itself does `broadcast and wait`, ...). Bounded so a forged or
@@ -2482,7 +2482,7 @@ pub data SoundQueue:
     # lookup) -- a clone shares its origin's own sound list, never has
     # its own, same reasoning `PlaySound`'s own `instance_type_of`
     # resolution already documents.
-    var mut {string={string=float32}} sound_durations
+    mut {string={string=float32}} sound_durations
     # A plain copy of `BackdropSwitchHats.hats` -- `looks_
     # switchbackdroptoandwait`'s own `exec_simple` case (`SwitchBackdropToAndWait`)
     # needs to find every `event_whenbackdropswitchesto` hat matching the
@@ -2522,7 +2522,7 @@ pub data SoundQueue:
     # is already the natural place any *other* system reads this project's
     # own per-instance state from (`Res<SoundQueue>`, no new resource to
     # wire through `setup_scratch_project`'s own seeding either).
-    var mut {string=bool} draggable
+    mut {string=bool} draggable
     # `sensing_askandwait`'s own submit-on-enter aside, this is otherwise
     # the *last* piece of genuinely new per-instance state this project's
     # Sensing category has needed -- `sensing_setdragmode` was the one
@@ -2532,7 +2532,7 @@ pub data SoundQueue:
     # comment) -- same "fold into `SoundQueue`, not its own resource"
     # reasoning as every other per-instance field above (`exec_simple`'s
     # own Pen cases need write access).
-    var mut {string=PenState} pen_states
+    mut {string=PenState} pen_states
     # Deferred pen marks -- `exec_simple`/`step_thread` have no
     # `Assets<Image>`/`Commands` access, so the actual canvas paint is
     # queued here and drained by `draw_pen_marks` (`pen.br`), same "queue
@@ -2547,13 +2547,13 @@ pub data SoundQueue:
     # `PenCanvas.last_position` -- see `move_position`'s own doc comment
     # for the real downloaded-project bug that diff-based design got
     # wrong (multiple motions on the same target within one tick).
-    var mut [PenLineRequest] pen_line_requests
+    mut [PenLineRequest] pen_line_requests
     var bool pen_clear_requested
     # `pen_stamp`'s own deferred request queue -- see `StampRequest`'s own
     # doc comment for why every field but the actual costume pixel bytes
     # is snapshotted immediately, at queue time, not re-read at drain
     # time.
-    var mut [StampRequest] stamp_requests
+    mut [StampRequest] stamp_requests
     # A once-per-tick software composite of the *entire visible stage* --
     # backdrop, pen marks, and every visible sprite, in real z-order --
     # built purely from this project's own authoritative game state
@@ -2602,15 +2602,15 @@ pub data SoundQueue:
     # color (a narrow edge case) reports touching where real Scratch
     # wouldn't; every other real semantic (z-order, rotation/flip/scale,
     # ghost, pen marks, backdrop) is faithful.
-    var mut [uint8] scene_composite
+    mut [uint8] scene_composite
     # Software composite of the stage (backdrop + pen marks) BEFORE sprites
     # are composited on top, used by `sensing_coloristouchingcolor` to test
     # what color on the stage is being touched under the sprite.
-    var mut [uint8] stage_composite
+    mut [uint8] stage_composite
     # Cached costume pixel buffers of visible sprites, keyed by target_id.
-    var mut {string=[uint8]} sprite_costumes
+    mut {string=[uint8]} sprite_costumes
     # Cached costume source dimensions `[width, height]`, keyed by target_id.
-    var mut {string=[float32]} sprite_costume_dims
+    mut {string=[float32]} sprite_costume_dims
 
     # `(0, 0, 0, 0)` (fully transparent) for any out-of-bounds `(x, y)` --
     # the same "malformed input degrades gracefully" convention this
@@ -2780,7 +2780,7 @@ pub data SoundQueue:
 # parameter, not a struct's own field accessed from inside its own method
 # body -- the "2-variable destructuring" transpiler bug this file works
 # around elsewhere (`LayerOrders.go_to_front`'s own doc comment) was
-# already fixed for exactly this shape, only the `var mut`-field-inside-
+# already fixed for exactly this shape, only the `mut`-field-inside-
 # its-own-method-body variant still needs a workaround.
 def [string] instances_of({string=string} instance_types, string origin):
     mut result = []
@@ -2819,7 +2819,7 @@ struct SpeechBubble:
 # "no bubble", same as `text_for`'s own empty-string fallback.
 @resource
 pub data SpeechBubbles:
-    var mut {string=SpeechBubble} table
+    mut {string=SpeechBubble} table
 
     req string text_for(string target_id):
         let b = table[target_id] else SpeechBubble(text = "", is_thought = false)

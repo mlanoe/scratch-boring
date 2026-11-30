@@ -330,7 +330,7 @@ def [ReporterWatcher] build_reporter_watchers(Sb3Project project):
                 # on-stage text for this block ("year"/"month"/etc, not
                 # the uppercase CURRENTMENU value).
                 let menu = m.current_menu_param()
-                var mut label = "current"
+                mut label = "current"
                 if menu == "YEAR":
                     label = "year"
                 elif menu == "MONTH":
@@ -443,7 +443,7 @@ def string list_watcher_display_string(Lists lists, string list_id):
     let sep = if all_single_char: "" else: "\n"
     parts.join(sep)
 
-# ─── Linker: Sb3Project (raw, from sb3_loader.br) -> Block AST + Vars ───────
+# â”€â”€â”€ Linker: Sb3Project (raw, from sb3_loader.br) -> Block AST + Vars â”€â”€â”€â”€â”€â”€â”€
 #
 # Scoped to exactly what jscratch's own Fibonacci_1.sb3/Fibonacci_2.sb3
 # fixtures use: a single `when green flag clicked` script on some sprite,

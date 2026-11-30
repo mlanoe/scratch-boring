@@ -242,7 +242,7 @@ def ScratchValue eval(Block b, Frame frame):
             # because `start.valueOf() == Date.UTC(2000,0,1) + start_offset*
             # 60000` (how the JS engine builds a `Date` from local
             # components) and the correction adds exactly `start_offset*
-            # 60000` back — leaving `(today.valueOf() - Date.UTC(2000,0,1))
+            # 60000` back â€” leaving `(today.valueOf() - Date.UTC(2000,0,1))
             # / msPerDay`, a plain elapsed-time-since-a-fixed-UTC-instant
             # calculation with NO local-timezone dependence left at all
             # (every viewer worldwide reports the same value at the same
@@ -720,8 +720,8 @@ def exec_simple(BlockKind kind, Frame frame, mut [ReceiverScript] spawned):
             let dist_right = if raw_dist_right > 0.0: raw_dist_right else: 0.0
             let raw_dist_bottom = 180.0 + bottom
             let dist_bottom = if raw_dist_bottom > 0.0: raw_dist_bottom else: 0.0
-            var mut nearest_edge = "left"
-            var mut min_dist = dist_left
+            mut nearest_edge = "left"
+            mut min_dist = dist_left
             if dist_top < min_dist:
                 min_dist = dist_top
                 nearest_edge = "top"
@@ -735,8 +735,8 @@ def exec_simple(BlockKind kind, Frame frame, mut [ReceiverScript] spawned):
                 let radians = (90.0 - p.direction) * 0.017453292
                 let cos_r = cos(radians)
                 let sin_r = sin(radians)
-                var mut ddx = cos_r
-                var mut ddy = 0.0 - sin_r
+                mut ddx = cos_r
+                mut ddy = 0.0 - sin_r
                 if nearest_edge == "left":
                     let abs_dx = if ddx < 0.0: 0.0 - ddx else: ddx
                     ddx = if abs_dx > 0.2: abs_dx else: 0.2
@@ -1301,10 +1301,10 @@ def float32 wrap_pen_color(float32 v):
 # `pen_changePenColorParamBy` and `pen_setPenColorParamTo` share this one
 # helper in real scratch-vm too, just with `change` true/false).
 def PenState apply_pen_color_param(string param, float32 value, PenState current, bool change):
-    var mut hue = current.hue
-    var mut sat = current.saturation
-    var mut bright = current.brightness
-    var mut trans = current.transparency
+    mut hue = current.hue
+    mut sat = current.saturation
+    mut bright = current.brightness
+    mut trans = current.transparency
     if param == "color":
         let base = if change: current.hue else: 0.0
         hue = wrap_pen_color(value + base)
@@ -1336,7 +1336,7 @@ def PenState apply_pen_color_param(string param, float32 value, PenState current
 def PenState legacy_update_pen_color(PenState s):
     let full = hue100_to_full_rgb(s.hue)
     let folded_shade = if s.shade > 100.0: 200.0 - s.shade else: s.shade
-    var mut mixed = full
+    mut mixed = full
     if folded_shade < 50.0:
         mixed = mix_rgb01(Rgb01(r = 0.0, g = 0.0, b = 0.0), full, (10.0 + folded_shade) / 60.0)
     else:
@@ -1371,7 +1371,7 @@ def PenState change_pen_hue_by(PenState s, float32 hue_change):
 # -- delegates to the "set" version with the sum already computed, not a
 # separately-derived formula.
 def PenState set_pen_shade_to_number(PenState s, float32 shade_value):
-    var mut new_shade = shade_value % 200.0
+    mut new_shade = shade_value % 200.0
     if new_shade < 0.0:
         new_shade = new_shade + 200.0
     let updated = PenState(down = s.down, hue = s.hue, saturation = s.saturation, brightness = s.brightness, transparency = s.transparency, diameter = s.diameter, shade = new_shade)
@@ -1515,7 +1515,7 @@ def bool step_thread(mut Thread thread):
         let body_len = probe.body.length
         thread.stack.push(probe)
         if frame_index >= body_len:
-            var mut frame = thread.stack.remove(top)
+            mut frame = thread.stack.remove(top)
             var keep_frame = false
             var yield_now = false
             # Fell off the end of this frame's own body -- what happens
@@ -1596,7 +1596,7 @@ def bool step_thread(mut Thread thread):
         else:
             # Move the frame out of the stack, bump its index, move it back: no copy
             # of the body (only the one statement being run is cloned).
-            var mut cur = thread.stack.remove(top)
+            mut cur = thread.stack.remove(top)
             let stmt_kind = cur.body[frame_index].kind
             let scope = cur.scope.clone()
             cur.index = frame_index + 1
@@ -1657,7 +1657,7 @@ def bool step_thread(mut Thread thread):
                     # `PlaySound`'s own `exec_simple` case does (same
                     # volume/pitch snapshot, same instance->origin
                     # resolution for the zip lookup) -- `step_thread`
-                    # already has `var mut SoundQueue sound_queue` for the
+                    # already has `mut SoundQueue sound_queue` for the
                     # same reason `exec_simple` does. The wait duration
                     # comes from `SoundQueue.sound_durations`, precomputed
                     # once at link time from the sound's own saved sb3
@@ -1762,8 +1762,8 @@ def bool step_thread(mut Thread thread):
                     let secs = eval(secs_expr, scope.clone()).to_num().to_f32()
                     let to = "{eval(to_expr, scope.clone())}"
                     let cur = ecs.resource.positions.get(scope.target_id.clone())
-                    var mut target_x = cur.x
-                    var mut target_y = cur.y
+                    mut target_x = cur.x
+                    mut target_y = cur.y
                     if to == "_mouse_":
                         target_x = ecs.resource.mouse_state.x
                         target_y = ecs.resource.mouse_state.y
@@ -1952,7 +1952,7 @@ def string apply_backdrop_switch(Block backdrop_expr, Frame frame):
     let name_str = "{val}"
     let matched = ecs.resource.target_costumes.index_of("Stage", name_str.clone())
     let s = ecs.resource.looks_states.get("Stage")
-    var mut new_idx = s.costume_index
+    mut new_idx = s.costume_index
     if matched > 0:
         new_idx = matched - 1
     elif name_str == "next backdrop":
@@ -1993,7 +1993,7 @@ def bool start_waiting_receivers([ReceiverScript] scripts, mut Thread thread, Fr
         if s.hat_id != "":
             ecs.resource.sound_queue.restart_hat_requests.push("{s.target_id}:{s.hat_id}")
         let with_tok = ReceiverScript(target_id = s.target_id, body = s.body, hat_id = s.hat_id, wait_token = token)
-        var mut receiver = spawn_thread(with_tok)
+        mut receiver = spawn_thread(with_tok)
         let r_done = step_thread(receiver)
         for sp in receiver.spawned.clone():
             thread.spawned.push(sp)

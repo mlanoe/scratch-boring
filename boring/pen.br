@@ -40,7 +40,7 @@ use ecs.render.Extent3d, TextureDimension, TextureFormat
 # instance state at all any more.
 @resource
 pub data PenCanvas:
-    var mut Handle<Image> handle
+    mut Handle<Image> handle
 
     # `pub` (unlike every other accessor here) specifically so headless
     # ECS tests can reach the real canvas's own pixel buffer for
@@ -151,10 +151,10 @@ def draw_pen_line(mut [uint8] data, float32 x1, float32 y1, float32 x2, float32 
     let dx = x2 - x1
     let dy = y2 - y1
     let seg_len_sq = (dx * dx) + (dy * dy)
-    var mut py = min_y
+    mut py = min_y
     while py <= max_y:
         if py >= 0 and py < 360:
-            var mut px = min_x
+            mut px = min_x
             while px <= max_x:
                 if px >= 0 and px < 480:
                     let cx = (px as float32) + 0.5
@@ -196,9 +196,9 @@ pub def draw_pen_marks(mut SoundQueue sound_queue, mut PenCanvas pen_canvas, mut
     if !sound_queue.pen_clear_requested and sound_queue.pen_line_requests.length == 0:
         return
     guard let imageFixed = Assets.get_mut(images, pen_canvas.handle) else return
-    var mut image = imageFixed
+    mut image = imageFixed
     guard let dataFixed = image.data.take() else return
-    var mut data = dataFixed
+    mut data = dataFixed
     if sound_queue.pen_clear_requested:
         var i = 0
         while i < data.length:
@@ -296,10 +296,10 @@ def draw_stamp(mut [uint8] data, StampSource src):
         max_x = 479
     if max_y > 359:
         max_y = 359
-    var mut py = min_y
+    mut py = min_y
     while py <= max_y:
         if py >= 0 and py < 360:
-            var mut px = min_x
+            mut px = min_x
             while px <= max_x:
                 if px >= 0 and px < 480:
                     # The exact inverse of `canvas_px`/`canvas_py`, at
@@ -308,13 +308,13 @@ def draw_stamp(mut [uint8] data, StampSource src):
                     let wy = 180.0 - ((py as float32) + 0.5)
                     let dx = wx - src.x
                     let dy = wy - src.y
-                    # Inverse-rotate by `-radians` (`R(-θ) = [cosθ, sinθ;
-                    # -sinθ, cosθ]`) to get this canvas pixel's own
+                    # Inverse-rotate by `-radians` (`R(-Î¸) = [cosÎ¸, sinÎ¸;
+                    # -sinÎ¸, cosÎ¸]`) to get this canvas pixel's own
                     # position in the *unrotated* sprite's local frame.
                     let local_x = (cos_r * dx) + (sin_r * dy)
                     let local_y = (0.0 - (sin_r * dx)) + (cos_r * dy)
                     if local_x >= min_lx and local_x <= max_lx and local_y >= min_ly and local_y <= max_ly:
-                        var mut u = (local_x + eff_cx) / src.dest_width
+                        mut u = (local_x + eff_cx) / src.dest_width
                         let v = (src.dest_center_y - local_y) / src.dest_height
                         if flip:
                             u = 1.0 - u
@@ -334,8 +334,8 @@ def draw_stamp(mut [uint8] data, StampSource src):
                         # establish for a few other real transpiler gaps.
                         let src_w = src.src_width
                         let src_h = src.src_height
-                        var mut sx = (u * src_w) as isize
-                        var mut sy = (v * src_h) as isize
+                        mut sx = (u * src_w) as isize
+                        mut sy = (v * src_h) as isize
                         let src_w_i = src_w as isize
                         let src_h_i = src_h as isize
                         if sx < 0:
@@ -424,9 +424,9 @@ pub def draw_stamps(mut SoundQueue sound_queue, TargetCostumeDims costume_dims, 
     if sources.length == 0:
         return
     guard let imageFixed = Assets.get_mut(images, pen_canvas.handle) else return
-    var mut image = imageFixed
+    mut image = imageFixed
     guard let dataFixed = image.data.take() else return
-    var mut data = dataFixed
+    mut data = dataFixed
     for src in sources:
         draw_stamp(data, src)
     let [uint8]? wrapped_data2 = data
@@ -488,12 +488,12 @@ pub def compose_scene_for_touching(Positions positions, LooksStates looks, Targe
     # represents the final, fully-opaque visible result a real player
     # would see).
     #
-    # `var mut` (not plain `mut`) -- unlike `render_stamp_for_test`'s own
+    # `mut` (not plain `mut`) -- unlike `render_stamp_for_test`'s own
     # single `draw_stamp` call, this function calls it repeatedly (the
     # backdrop, then once per sprite) reusing this same `data` binding,
     # the same "reused across more than one `var`-parameter call" shape
-    # `draw_stamps` itself already needs `var mut` for.
-    var mut data = [255 as uint8 for 480 * 360 * 4]
+    # `draw_stamps` itself already needs `mut` for.
+    mut data = [255 as uint8 for 480 * 360 * 4]
     let stage_handles = handle_by_target["Stage"] else []
     if stage_handles.length > 0:
         let stage_looks = looks.get("Stage")

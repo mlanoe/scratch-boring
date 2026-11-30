@@ -1,4 +1,4 @@
-# scratch-boring — Boring-authored core: value system, block AST, evaluator,
+# scratch-boring â€” Boring-authored core: value system, block AST, evaluator,
 # linker, scheduler, and (this file) the Bevy ECS wiring around all of it.
 #
 # Split across several sibling files in this same directory (all pulled in
@@ -10,14 +10,14 @@
 # project-wide, so none of them redeclare either). This file used to hold
 # everything directly; it was split once it grew past ~3100 lines:
 #
-# - `sb3_loader.br` — raw `.sb3`/`project.json` -> plain structs (`Sb3Project` etc.)
-# - `values.br` — `ScratchNumber`/`ScratchValue`, the value model
-# - `runtime.br` — `Block`/`BlockKind`, `StopSignal`, and every runtime resource shape
-# - `linker.br` — `Sb3Project` -> real runtime resources + `Block` AST
-# - `interpreter.br` — `eval`/`exec`, the tree-walking evaluator itself
-# - `scheduler.br` — Phase 1's run-to-completion scheduler + test entry points
-# - `assets.br` — costume/sound extraction from a `.sb3` zip
-# - `scratch.br` (this file) — Phase 2's Bevy ECS wiring: components, systems,
+# - `sb3_loader.br` â€” raw `.sb3`/`project.json` -> plain structs (`Sb3Project` etc.)
+# - `values.br` â€” `ScratchNumber`/`ScratchValue`, the value model
+# - `runtime.br` â€” `Block`/`BlockKind`, `StopSignal`, and every runtime resource shape
+# - `linker.br` â€” `Sb3Project` -> real runtime resources + `Block` AST
+# - `interpreter.br` â€” `eval`/`exec`, the tree-walking evaluator itself
+# - `scheduler.br` â€” Phase 1's run-to-completion scheduler + test entry points
+# - `assets.br` â€” costume/sound extraction from a `.sb3` zip
+# - `scratch.br` (this file) â€” Phase 2's Bevy ECS wiring: components, systems,
 #   `build_app`/`run_game`/`main`
 #
 # `BigUint`/`BigInt`/`BigFraction`/`ScratchNumber` (exact arithmetic, in
@@ -63,7 +63,7 @@ use ecs.sprite.Anchor
 # `src/value_rt.rs` (which used `num-bigint`/`num-rational`) entirely.
 use numlib.big_num.*
 
-# ─── Phase 2: Bevy ECS wiring ─────────────────────────────────────────────
+# â”€â”€â”€ Phase 2: Bevy ECS wiring â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 #
 # This is the "real per-frame scheduler" half of the user's chosen Phase 2
 # scope (rendering + scheduler together, not scheduler-only or rendering-
@@ -97,7 +97,6 @@ use numlib.big_num.*
 # (see that struct's own doc comment on why it's the target's *name*) --
 # `sync_transforms_from_positions` below uses it to find which `Position`
 # entry belongs to which entity's `Transform`.
-@component
 pub data ScratchSprite:
     string target_id
 
@@ -112,7 +111,6 @@ pub data ScratchSprite:
 # `handles = []` there, so `sync_costume_from_looks_states` below can
 # stay a single, unconditional system with no per-entity "does this one
 # even have costumes" branch to worry about.
-@component
 pub data TargetCostumeHandles:
     [Handle<Image>] handles
 
@@ -123,8 +121,8 @@ pub data TargetCostumeHandles:
 # animated `change color effect by` loop never accumulates images.
 @resource
 pub data EffectCache:
-    var mut {string=string} keys
-    var mut {string=Handle<Image>} handles
+    mut {string=string} keys
+    mut {string=Handle<Image>} handles
 
 # Rotation style ("all around"/"left-right"/"don't rotate") used to live
 # here as its own read-only Component, baked in once at spawn time --
@@ -152,7 +150,6 @@ pub data EffectCache:
 # to exist for Bevy's own transform-propagation to combine this entity's
 # local offset with its parent's world position each frame, nothing this
 # project's own code has to do by hand.
-@component
 pub data SpeechBubbleAnchor:
     string target_id
 
@@ -160,7 +157,6 @@ pub data SpeechBubbleAnchor:
 # `variable_id` for the live lookup, `label` (the variable's human name)
 # baked in at spawn time since it never changes at runtime (see
 # `VariableWatcher`'s own doc comment).
-@component
 pub data VariableWatcherTag:
     string variable_id
     string label
@@ -169,7 +165,6 @@ pub data VariableWatcherTag:
 # `target_id`/`expr` for the live `eval()` each tick, `label` baked in at
 # spawn time (see `ReporterWatcher`'s own doc comment for why none of this
 # ever changes at runtime).
-@component
 pub data ReporterWatcherTag:
     string target_id
     Block expr
@@ -178,7 +173,6 @@ pub data ReporterWatcherTag:
 # Marker + static data for one list watcher's dedicated entity --
 # `list_id` for the live lookup, `label` baked in at spawn time, same
 # reasoning as `VariableWatcherTag`.
-@component
 pub data ListWatcherTag:
     string list_id
     string label
@@ -191,7 +185,6 @@ pub data ListWatcherTag:
 # own round). No fields -- unlike the watcher tags above, there's nothing
 # static to bake in at spawn time (the question/typed-so-far text both
 # change at runtime, read fresh from `Vars` each tick).
-@component
 pub data AskBoxText:
     pass
 
@@ -226,13 +219,12 @@ pub data ProjectPath:
 # works.
 @resource
 pub data PendingThreads:
-    var mut [Thread] queue
+    mut [Thread] queue
 
     # Number of threads still running (for tests).
     pub req int count():
         queue.length
 
-@schedule(Startup)
 let main_camera = Entity(Camera2d)
 
 # A single, fixed `SpatialListener` for `sound_seteffectto`'s own PAN
@@ -248,7 +240,6 @@ let main_camera = Entity(Camera2d)
 # within that 1-unit no-falloff radius of both ears at every pan value
 # -- PAN shifts the *balance* between channels without ever silently
 # dropping the overall loudness of a project that uses it.
-@schedule(Startup)
 let spatial_listener = Entity(Transform.IDENTITY, SpatialListener.new(0.1))
 
 # Tries the real `.sb3` (zip) loader first, then falls back to the raw-JSON
@@ -509,7 +500,7 @@ pub def run_pending_threads():
     var stopped_all = false
     .resource.pending_threads.queue.reverse()
     while .resource.pending_threads.queue.length > 0:
-        var mut t = .resource.pending_threads.queue.pop()
+        mut t = .resource.pending_threads.queue.pop()
         let skipped = skip_targets[t.target_id.clone()] else false
         let hat_key = if t.hat_id != "": "{t.target_id}:{t.hat_id}" else: ""
         let skipped_hat = if hat_key != "": (skip_hats[hat_key.clone()] else false) else: false
@@ -586,7 +577,6 @@ pub def run_pending_threads():
 # `sound_stopallsounds` find and despawn every one of them, real Scratch's
 # own "stop everything, unconditionally" semantics for that block (not
 # scoped to any one target).
-@component
 pub data PlayingSound:
     string target_id
 
@@ -656,7 +646,7 @@ pub def play_queued_sounds(mut Commands commands, ProjectPath project_path, Asse
             if request.pan == 0.0:
                 commands.spawn((PlayingSound(target_id = request.target_id.clone()), AudioPlayer(handle), settings))
             else:
-                var mut PlaybackSettings spatial_settings = settings
+                mut PlaybackSettings spatial_settings = settings
                 spatial_settings.spatial = true
                 # Calibrated against `spawn_camera`'s own 0.1-unit
                 # `SpatialListener` ear gap and `rodio`'s real spatial-
@@ -938,7 +928,7 @@ pub def sync_list_watchers(ListWatcherTag tag, mut Text2d text2d, mut Visibility
 pub def sync_ask_ui(AskBoxText tag, mut Text2d text2d, mut Visibility visibility):
     if .resource.vars.is_asking():
         visibility.pointee = Visibility.Visible
-        var mut question = ""
+        var question = ""
         if let ask = .resource.vars.front_ask():
             question = ask.question
         text2d.pointee = Text2d.new("{question}\n{.resource.vars.ask_buffer}|")
@@ -998,7 +988,7 @@ pub def handle_ask_text_input(mut MessageReader<KeyboardInput> events, mut Vars 
                 # on an empty vec is itself a safe no-op).
                 mut chars = vars.ask_buffer.chars()
                 chars.pop()
-                var mut rebuilt = ""
+                var rebuilt = ""
                 for c in chars:
                     rebuilt = "{rebuilt}{c}"
                 vars.ask_buffer = rebuilt
@@ -1371,7 +1361,7 @@ pub def check_click_hats(ButtonInput<MouseButton> mouse_buttons, MouseState mous
 pub def handle_sprite_dragging(ButtonInput<MouseButton> mouse_buttons, MouseState mouse, SoundQueue sound_queue, LooksStates looks, TargetCostumeDims costume_dims, LayerOrders layer_orders, mut Positions positions, mut DragState drag_state):
     if mouse_buttons.just_pressed(MouseButton.Left):
         let {string=bool} draggable_now = sound_queue.draggable.clone()
-        var mut best_id = ""
+        var best_id = ""
         var best_order = 0
         var found = false
         for id, is_draggable in draggable_now:
@@ -1698,7 +1688,7 @@ pub def sync_graphic_effects(mut Sprite sprite, TargetCostumeHandles costumes, S
                     let bw = base.width() as float32
                     let bh = base.height() as float32
                     let processed = apply_graphic_effects(base_pixels, bw, bh, dim.width, dim.height, c, f, w, p, m, b)
-                    var mut img = base.clone()
+                    mut img = base.clone()
                     let [uint8]? wrapped = processed
                     img.data = wrapped
                     let handle = images.add(img)

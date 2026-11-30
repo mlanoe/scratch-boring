@@ -12,7 +12,7 @@
 # of their own header comments). Split out once `scratch.br` grew past
 # ~3100 lines.
 
-# ─── Scheduler ───────────────────────────────────────────────────────────
+# â”€â”€â”€ Scheduler â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 #
 # Real Scratch runs every script cooperatively, yielding at loop-iteration
 # boundaries/`wait`/`wait until` (see README.md's "Scheduler" design
@@ -28,13 +28,13 @@
 # bounded give-up for one that genuinely never does (see that function's
 # own doc comment on its iteration cap).
 def drive_group_to_completion(mut [Thread] initial_threads, mut [ReceiverScript] outer_spawned):
-    var mut [Thread] active = initial_threads
+    mut [Thread] active = initial_threads
     var iterations = 0
     let iteration_cap = 100000
     while active.length > 0 and iterations < iteration_cap:
-        var mut [Thread] next_active = []
+        mut [Thread] next_active = []
         for t in active:
-            var mut cur = t
+            mut cur = t
             let done = step_thread(cur)
             for s in cur.spawned.clone():
                 outer_spawned.push(s)
@@ -72,7 +72,7 @@ def run_script(ReceiverScript script):
     # game. `safety` bounds runaway broadcast chains the same way
     # `drive_thread_to_completion`'s own iteration cap bounds a single
     # never-finishing thread.
-    var mut to_process = round
+    mut to_process = round
     var safety = 0
     while to_process.length > 0 and safety < 10000:
         mut next_round = []
